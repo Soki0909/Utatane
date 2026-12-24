@@ -33,7 +33,7 @@ put('.gemini/antigravity-cli/history.jsonl', [{ display: 'x', workspace: root['t
 // What the stand-in for Claude prints, and what it reports as Claude's hooks would.
 const paint = n => s => `\x1b[${n}m${s}\x1b[0m`, [b, dim, green, red, amber] = [1, 90, 32, 31, 33].map(paint), begun = { hook_event_name: 'UserPromptSubmit' }
 const screens = {
-  [uid(1)]: [[b('> 地図を開くと固まる。原因を調べて直して'), '', '● 再現できました。ピン 1,240 本を、', '  地図を動かすたびに描き直しています。', '', `● ${b('編集')} src/map/pins.ts`, red('  - pins.forEach(draw)'), green('  + pins.filter(inView).forEach(draw)'), '', '● 見えている範囲のピンだけを描くように', '  しました。動きを測ります。', '', `● ${b('実行')} npm run bench -- map`, dim('  変更前  412 ms'), dim('  変更後   18 ms'), '', amber('✻ ほかの画面への影響を確認中…')], [begun]],
+  [uid(1)]: [[b('> 地図を開くと固まる。原因を調べて直して'), '', '● 再現できました。ピン 1,240 本を、', '  地図を動かすたびに描き直しています。', '', `● ${b('編集')} src/map/pins.ts`, red('  - pins.forEach(draw)'), green('  + pins.filter(inView).forEach(draw)'), '', '● 見えている範囲のピンだけを描くように', '  しました。動きを測ります。', '', `● ${b('実行')} npm run bench -- map`, dim('  変更前  412 ms'), dim('  変更後   18 ms'), '', amber('● ほかの画面への影響を確認中…')], [begun]],
   [uid(2)]: [[b('> 検索の処理にテストを足して'), '', '● テストを 6 件足しました。', dim('  tests/search.test.ts'), '', '● 実行して確かめます。', '', `● ${b('実行')} npm test`, dim('  確認を待っています')], [begun, { hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: 'npm test' } }]],
 }
 const agent = path.join(tmp, 'agent.cjs')

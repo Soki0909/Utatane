@@ -87,7 +87,7 @@ class Pane {
       this.stop()
       if (this.note !== s.state) {
         this.note = s.state
-        this.body.replaceChildren(el('div', { cls: 'none' }, icon(s.state === 'asleep' ? 'moon' : 'stop'), el('p', { textContent: STATE[s.state] }),
+        this.body.replaceChildren(el('div', { cls: 'none' }, s.state === 'asleep' ? icon('bird', 'bird') : icon('stop'), el('p', { textContent: STATE[s.state] }),
           el('button', { cls: 'go', textContent: '再開', onclick: () => open(this.id, true) })))
         // Enough to read it by, without waking anything.
         if (s.conversation) answer(s).then(t => { if (!this.term && by(this.id)?.state === this.note) this.body.append(el('div', { cls: 'say', textContent: t })) }, () => {})
@@ -243,7 +243,7 @@ function draw() {
     }
     for (const p of panes.values()) p.el.style.flex = ''
     const root = seen.length ? build(one ? focus : layout) : null
-    $('panes').replaceChildren(root ?? el('div', { cls: 'none' }, el('button', { cls: 'go', textContent: S.projects.length ? '新しく始める' : 'Projectを追加', onclick: () => S.projects.length ? create() : pick() })))
+    $('panes').replaceChildren(root ?? el('div', { cls: 'none' }, icon('bird', 'bird'), el('button', { cls: 'go', textContent: S.projects.length ? '新しく始める' : 'Projectを追加', onclick: () => S.projects.length ? create() : pick() })))
     $('panes').classList.toggle('many', seen.length > 1)
     if (typing?.isConnected) typing.focus()
   }
