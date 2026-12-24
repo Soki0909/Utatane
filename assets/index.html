@@ -78,7 +78,7 @@ body.phone button{min-height:44px;min-width:44px;font-size:15px}
 [aria-pressed=true]{background:#7db4ff26}
 #panel .body{flex:1;overflow:auto;padding:8px;overscroll-behavior:contain}
 #panel .items{display:grid;gap:2px}.find{padding:0 0 8px}.top{display:flex;align-items:center;gap:8px;position:sticky;top:-8px;padding:8px 0;background:var(--up);z-index:1}
-.talk{display:grid;gap:12px}.talk>*{min-width:0}.talk article header{display:flex;align-items:center;justify-content:space-between}
+.talk{display:grid;gap:12px;overflow-anchor:none}.talk-nav{position:sticky;bottom:0;display:flex;justify-self:end;background:var(--up)}.talk-nav [hidden]{display:none}.talk>*{min-width:0}.talk article header{display:flex;align-items:center;justify-content:space-between}
 .you{padding:4px 12px 10px;border-radius:8px;background:#7db4ff1a}.it{padding:0 4px}
 .say{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75}.say a{color:var(--blue)}
 .code{margin:8px 0;border:1px solid var(--line);border-radius:6px;background:var(--bg);text-align:right}.code .ib{margin-left:auto}.code pre{margin:0;padding:0 12px 12px;overflow-x:auto;text-align:left}
@@ -100,6 +100,7 @@ details{color:var(--dim)}details div{overflow-wrap:anywhere;padding:2px 0 2px 14
 <symbol id=i-back viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
 <symbol id=i-up viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
 <symbol id=i-down viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+<symbol id=i-end viewBox="0 0 24 24"><path d="m6 8 6 6 6-6M5 19h14"/></symbol>
 <symbol id=i-more viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01"/></symbol>
 <symbol id=i-check viewBox="0 0 24 24"><path d="M5 12.5l5 5L20 7"/></symbol>
 <symbol id=i-copy viewBox="0 0 24 24"><path d="M9 9h11v11H9zM5 15H4V4h11v1"/></symbol>

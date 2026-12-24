@@ -103,6 +103,7 @@ pub struct App {
     /// When a CLI was last asked for its limits without being told to.
     pub asked: Mutex<HashMap<Kind, u64>>,
     pub cpu: crate::session::Cpu,
+    pub window_memory: crate::window_memory::Memory,
     pub low_mb: u64,
     pub token: String,
     pub hosts: Vec<String>,

@@ -1232,16 +1232,21 @@ impl Cpu {
 }
 
 pub fn private_mb(pid: u32) -> u64 {
-    use windows_sys::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX};
     unsafe {
         let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-        if p.is_null() {
-            return 0;
-        }
+        if p.is_null() { return 0; }
+        let bytes = private_bytes(p);
+        CloseHandle(p);
+        bytes >> 20
+    }
+}
+
+pub fn private_bytes(p: HANDLE) -> u64 {
+    use windows_sys::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX};
+    unsafe {
         let mut m: PROCESS_MEMORY_COUNTERS_EX = std::mem::zeroed();
         let ok = GetProcessMemoryInfo(p, &mut m as *mut _ as *mut PROCESS_MEMORY_COUNTERS, std::mem::size_of_val(&m) as u32);
-        CloseHandle(p);
-        if ok == 0 { 0 } else { (m.PrivateUsage >> 20) as u64 }
+        if ok == 0 { 0 } else { m.PrivateUsage as u64 }
     }
 }
 
