@@ -184,7 +184,9 @@ pub async fn picture(Ax(app): S, b: Bytes) -> Response {
 }
 
 pub async fn options_get(Ax(app): S) -> Response {
-    Json(app.home.options.lock().unwrap().clone()).into_response()
+    let mut o = serde_json::to_value(&*app.home.options.lock().unwrap()).unwrap();
+    o["codex"] = serde_json::to_value(crate::codex::updated(&app)).unwrap();
+    Json(o).into_response()
 }
 
 /// Used from each CLI's next start on.

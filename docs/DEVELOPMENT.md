@@ -35,6 +35,7 @@
     python bench/core.py [--claude]              # 動作確認（--claude は短い質問を 1 回送る）
     python bench/mcp.py                          # MCP の窓口
     python bench/trust.py                        # 未知のフォルダで「信頼するか」に勝手に答えないこと
+    python bench/startup.py                      # 起動時の質問、その許可、Codex の更新（作り物の Codex を使う。約 6 分）
     pwsh bench/install.ps1                       # 反映の道具（写しで試す。元の版に戻ることも）
     node bench/ui.cjs <画像の出力先>               # 画面（作り物の会話だけを使う）
     node bench/shots.cjs                         # README の画像を撮り直す（同上）
@@ -72,7 +73,8 @@
 | ファイル | 内容 |
 |---|---|
 | `sessions.json` | Project、会話の一覧、アーカイブの印、付けた名前、移した先の Project、予約、残り枠、公開中のポート |
-| `settings.json` | 各 CLI の起動引数、Claude のステータス行を使うか |
+| `settings.json` | 各 CLI の起動引数、Claude のステータス行を使うか、Codex の起動時の質問を許可したか（`consent`） |
+| `codex.json` | Codex の最後の更新（時刻、前後の版、失敗の理由） |
 | `mcp.json` | 使うときだけ起動する MCP サーバー（`mcpServers` の形で書く） |
 | `prices.txt`（任意） | 単価の追加と上書き。書き方は `assets/prices.txt` |
 | `notes/`、`pictures/` | メモ、AI に渡した画像 |
@@ -83,5 +85,6 @@
 
 ## 制約
 
+- Codex の更新で不具合が出たら、`npm install -g @openai/codex@<前の版>` で戻す（npm で入れた場合）。前の版は「起動オプション」に出る。戻したあとは自動で更新しない。
 - Utatane から起動した Claude では、利用者自身のステータス行の代わりに残り枠を出す（設定で戻せる。戻すと残り枠は取れない）。
 - Antigravity から MCP の道具を使うと、Antigravity 自身の確認が出る。事前の許可は全体の許可しかなく、使わない。

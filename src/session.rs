@@ -112,6 +112,8 @@ struct Inner {
     /// The CLI has said that it takes messages. Until then it may be asking whether
     /// to trust the folder, which nobody may answer for the user.
     ready: bool,
+    /// It ended by itself before it took messages, so the user may have said no.
+    refused: bool,
 }
 
 /// What a session's process is told about the core.
@@ -132,13 +134,16 @@ pub struct Home {
 pub struct Options {
     /// Ours takes the place of Claude's status line in sessions started here.
     pub status_line: bool,
+    /// Codex need not ask, when it starts, whether to trust a folder the user added as a
+    /// Project, or whether to update. Off until the user agrees, once.
+    pub consent: bool,
     /// Extra arguments for each CLI, such as a model or a permission mode.
     pub args: std::collections::HashMap<Kind, Vec<String>>,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Self { status_line: true, args: Default::default() }
+        Self { status_line: true, consent: false, args: Default::default() }
     }
 }
 
@@ -267,6 +272,13 @@ impl Home {
 }
 
 impl Inner {
+    /// The CLI takes messages, so whatever it asked before that is answered.
+    fn opened(&mut self) {
+        if !std::mem::replace(&mut self.ready, true) && self.ask.take().is_some() {
+            self.doing = Doing::Idle;
+        }
+    }
+
     fn set(&mut self, d: Doing, background: usize) {
         self.turns += u32::from(d == Doing::Working && self.doing != Doing::Working);
         self.doing = d;
@@ -329,6 +341,7 @@ impl Session {
                 answered: v.answered,
                 untouched: false,
                 ready: false,
+                refused: false,
                 started: Instant::now(),
             }),
         })
@@ -400,6 +413,23 @@ impl Session {
 
     pub fn is_ready(&self) -> bool {
         self.inner.lock().unwrap().ready
+    }
+
+    /// Quiet since its start without taking messages: it asks something first, and the
+    /// user has to know. Never typed into; `opened` ends it.
+    pub fn look_for_question(&self) {
+        let asks = {
+            let i = self.inner.lock().unwrap();
+            self.kind != Kind::Shell && i.state == State::Live && !i.ready && i.ask.is_none() && i.started.elapsed().as_secs() >= 10 && i.last_output.elapsed().as_secs() >= 4
+        };
+        if asks {
+            self.asks("起動時の質問が出ています。端末を開いて答えてください".into(), false, None);
+        }
+    }
+
+    /// Says so once, so that a message sent after that starts it again.
+    pub fn take_refusal(&self) -> bool {
+        std::mem::take(&mut self.inner.lock().unwrap().refused)
     }
 
     /// Claude asks how to resume a long conversation. The user chooses, not we.
@@ -540,7 +570,7 @@ impl Session {
 
     pub fn converse(&self, id: &str) {
         let mut i = self.inner.lock().unwrap();
-        i.ready = true;
+        i.opened();
         if i.native.as_deref() != Some(id) {
             i.native = Some(id.into());
             i.spoken = false;
@@ -601,7 +631,7 @@ impl Session {
         if let Some(id) = m["session_id"].as_str().or(m["conversationId"].as_str()) {
             self.converse(id);
         }
-        self.inner.lock().unwrap().ready = true;
+        self.inner.lock().unwrap().opened();
         let count = |k: &str| m[k].as_array().map_or(0, |a| a.len());
         let was = self.inner.lock().unwrap().doing;
         match m["hook_event_name"].as_str().or(m["hookEventName"].as_str()).unwrap_or("") {
@@ -666,6 +696,10 @@ impl Session {
                 c.args(["--remote", &a.url, "--remote-auth-token-env", "UTATANE_CODEX_TOKEN", "-C"]);
                 c.arg(&self.cwd);
                 c.env("UTATANE_CODEX_TOKEN", a.token);
+                // `codex::update` sees to it instead.
+                if h.options.lock().unwrap().consent {
+                    c.args(["-c", "check_for_update_on_startup=false"]);
+                }
                 c
             }
             Kind::Agy => {
@@ -756,6 +790,7 @@ impl Session {
                 let mut i = me.inner.lock().unwrap();
                 if i.state == State::Live {
                     i.state = State::Exited;
+                    i.refused = !i.ready;
                     if !clean && me.kind != Kind::Shell {
                         let _ = me.home.events.send((me.id, Happened::Died));
                     }
@@ -774,6 +809,7 @@ impl Session {
         i.untouched = i.spoken;
         // A thread that is being reopened announces nothing.
         i.ready = self.kind == Kind::Codex && i.native.is_some();
+        i.refused = false;
         i.last_output = Instant::now();
         i.doing = Doing::Unknown;
         i.background = 0;
@@ -822,7 +858,7 @@ impl Session {
         }
         let state = osc::field(b, "state");
         if state.is_some() {
-            self.inner.lock().unwrap().ready = true;
+            self.inner.lock().unwrap().opened();
         }
         match state.as_deref() {
             Some("working") => self.does(Doing::Working, 0),
@@ -923,6 +959,9 @@ impl Session {
         }
         if i.draft > 0 {
             return Err("there is unsent text".into());
+        }
+        if i.doing == Doing::Waiting && !i.ready {
+            return Err("it is waiting for your answer".into());
         }
         // Codex works on in its server, with or without a screen.
         if self.kind != Kind::Codex {
