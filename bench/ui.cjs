@@ -345,9 +345,9 @@ for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || ke
     const publishAt = 2e9
     await api('/do', { do: 'import', closed: [], quota: {}, sessions: [{ kind: 'claude', id: thread, cwd: roots[0], title, named: true, at: publishAt }] })
     const reader = await ctx.newPage(); watch(reader)
-    let lastState, socket, revision = publishAt
+    let lastState, socket, revision = publishAt, watched = thread
     const update = () => {
-      const session = lastState.sessions.find(s => s.conversation === thread)
+      const session = lastState.sessions.find(s => s.conversation === watched)
       if (session) Object.assign(session, { state: 'live', hosted: true, doing: 'working', answered: revision })
       socket.send(JSON.stringify(lastState))
     }
@@ -376,6 +376,22 @@ for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || ke
     await reader.click('#panel [aria-label="最新へ"]')
     await reader.waitForSelector('#panel article:has-text("NEWEST_B")')
     check('latest fetches turns that arrived while reading back', (await reader.locator('#panel .talk article').count()) <= 500)
+    // In a conversation too short to scroll, so nothing else asks again.
+    const brief = '00000000-0000-4000-8000-000000000084', briefly = '短い会話', short = '.claude/projects/' + enc(roots[0]) + '/' + brief + '.jsonl'
+    put(short, [said('assistant', [{ type: 'text', text: 'SHORT_0' }])])
+    await api('/do', { do: 'import', closed: [], quota: {}, sessions: [{ kind: 'claude', id: brief, cwd: roots[0], title: briefly, named: true, at: publishAt }] })
+    watched = brief
+    await reader.click('#open .row:has-text("' + briefly + '")')
+    await reader.waitForSelector('#panel article:has-text("SHORT_0")')
+    const say = text => { fs.appendFileSync(path.join(home, short), JSON.stringify(said('assistant', [{ type: 'text', text }])) + '\n'); revision++; update() }
+    let held
+    await reader.route('**/api/talk?*', async route => {
+      const response = await route.fetch()
+      if (!held) { held = true; say('SHORT_2'); await reader.waitForTimeout(500) }
+      await route.fulfill({ response })
+    })
+    say('SHORT_1')
+    check('a turn that ends while another is being read is shown too', await reader.waitForSelector('#panel article:has-text("SHORT_2")', { timeout: 4000 }).then(() => true, () => false))
     await reader.close()
     check('no page errors', !errors.length, errors.join(' | '))
     await g.evaluate(() => { document.querySelectorAll('.term').length })

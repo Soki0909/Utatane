@@ -230,7 +230,7 @@ Core i7-1260P / 16 GB の PC で、会話 1 つと Utatane を合わせて測り
 <!-- /github-readme-svg -->
 </h4>
 
-約 4 MB は、PC の窓を閉じて待機している本体のメモリ確保量です。会話を表示せずに PC の窓を開くと、本体と WebView2 を含めて常駐約 75 MiB、確保約 117 MiB でした。[計測条件と内訳](docs/BUDGET.md#pc-の窓)
+約 4 MB は、PC の窓を閉じて待機している本体のメモリ確保量です。会話を表示せずに PC の窓を開くと、本体と WebView2 を含めて常駐約 76 MiB、確保約 117 MiB でした。[計測条件と内訳](docs/BUDGET.md#pc-の窓)
 
 <p>
 <!-- github-readme-svg:light -->

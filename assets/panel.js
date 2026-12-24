@@ -76,8 +76,8 @@ export default function ({ $, el, icon, ib, kind, copy, api, run, KIND, project,
 
     function controls() {
       later.hidden = !newer.length
-      if (newer.length || turn !== shown) list.append(footer)
-      else footer.remove()
+      if (!newer.length && turn === shown) footer.remove()
+      else if (!footer.isConnected) list.append(footer)
     }
 
     async function move(direction) {
@@ -116,6 +116,8 @@ export default function ({ $, el, icon, ib, kind, copy, api, run, KIND, project,
       } finally {
         loading = false
       }
+      // Another turn may have come meanwhile.
+      follow()
     }
 
     const refresh = run(() => move('follow'))
