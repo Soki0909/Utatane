@@ -38,6 +38,7 @@
     pwsh bench/install.ps1                       # 反映の道具（写しで試す。元の版に戻ることも）
     node bench/ui.cjs <画像の出力先>               # 画面（作り物の会話だけを使う）
     node bench/shots.cjs                         # README の画像を撮り直す（同上）
+    python tools/readme/figures.py               # README の図を描き直す（下の「README の図」）
 
 次は 3 つの CLI に短い質問を送る。信頼済みのフォルダを渡す。
 
@@ -49,6 +50,16 @@
     python bench/look.py <フォルダ>               # 早めの再休眠と、作業中の数え方
 
 `ui.cjs` と `shots.cjs` は、`NODE_PATH` に playwright-core を置いたフォルダを指定する。
+
+## README の図
+
+図は `tools/readme` が描き、`docs/readme` に SVG で置く。SVG は手で直さない。文章だけの版は `README-text.md` で、`README.md` を直したら合わせて直す。
+
+- 世界観はアイコンから取った。翼が `>`、止まり木が `_`。琥珀は止まり木と明かり、灯った窓 1 つが 1 MB。ライトは昼、ダークは夜。
+- `scenes.py` の台本に、鳥が何をするかを書く。1 つの図は 1 つの長さで繰り返し、始まりの姿に戻る。最初のコマが、動きを減らす設定の人に見せる静止画になる。
+- 必要なもの: fontTools、Pillow、M PLUS Rounded 1c（SIL Open Font License。置き場所は `UTATANE_FONTS`）。題字は輪郭にして埋め込むので、見る人にフォントは要らない。
+- スマホの画面と最初の手順の図は、`docs/images` のスクリーンショットを埋め込む。`shots.cjs` で撮り直したら、図も描き直す。
+- 図の名前や代替文を変えたら、`github-readme-svg` の `picture.mjs rebuild` で `README.md` を更新する。
 
 ## 反映する
 
