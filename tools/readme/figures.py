@@ -75,8 +75,8 @@ def title(tier, theme):
     return page(st, W, H, *o)
 
 # ---- section headings: each has a window with a short story of its own
-SECTIONS = [('background', '背景', 12, sc.wire, '開いたままの鳥が並ぶ電線に、もう 1 羽が止まって線がたわむ'), ('how', 'うたた寝の仕組み', 11, sc.panes, '起きている鳥、うとうとする鳥、眠る鳥'),
-            ('features', '特長', 11, sc.flight, '鳥が止まり木から止まり木へ飛ぶ'), ('promises', '大切にしたこと', 13, sc.eggs, '鳥が巣の卵を確かめ、また温める'),
+SECTIONS = [('background', '背景', 12, sc.wire, '開いたままの鳥が並ぶ電線に、もう 1 羽が止まって線がたわむ'), ('features', '特長', 11, sc.flight, '鳥が止まり木から止まり木へ飛ぶ'),
+            ('how', '仕組み', 11, sc.panes, '起きている鳥、うとうとする鳥、眠る鳥'), ('promises', '大切にしたこと', 13, sc.eggs, '鳥が巣の卵を確かめ、また温める'),
             ('quickstart', 'クイックスタート', 11, sc.run, '鳥が助走をつけて台に跳び乗る'), ('update', '更新・アンインストール', 16, sc.swap, '鳥が古いブロックを押し出し、新しいブロックに乗る'),
             ('limits', '制約', 13, sc.edge, '鳥が止まり木の端から下をのぞき、引き返す'), ('about', 'このアプリについて', 11, sc.keys, '鳥がキーボードをつつく'), ('develop', '開発・ライセンス', 12, sc.climb, '鳥が積んだブロックを登り、滑空して降りる')]
 def section(i, name, T, scene):
@@ -123,7 +123,7 @@ for key, label, href, mark, main in BUTTONS: fig(f'b-{key}', label, ('one',), hr
 def sub(label):
     def draw(tier, theme): c = THEME[theme]; w = Word(label, 20.5); return page(Stage(5), round(w.w + 17), 32, rect(0, 6, 8, 21, c['perch']), w.at(15, 24, c['ink']))
     return draw
-for key, label in (('away', '席を離れても、続きができる'), ('keep', '古い会話も残る'), ('light', '本体も軽い'), ('more', 'ほかにできること'), ('needs', '必要なもの'), ('update', '更新'), ('remove', 'アンインストール')): fig(f's-{key}', label, ('one',))(sub(label))
+for key, label in (('more', 'そのほかの機能'), ('parts', '全体の構成'), ('cycle', '休眠と再開'), ('phone', 'スマホとの接続'), ('files', '会話の保存と検索'), ('light', '本体の軽さ'), ('needs', '必要なもの'), ('update', '更新'), ('remove', 'アンインストール')): fig(f's-{key}', label, ('one',))(sub(label))
 
 # ---- the roof of the screenshot: the one that is up tiptoes up to the one that sleeps
 @fig('roof', '画面の上を、起きている鳥が眠っている鳥のそばまで忍び足で歩き、戻っていく')
@@ -134,21 +134,21 @@ def roof(tier, theme):
     return page(st, W, y + 5, rect(0, y, W, 5, c['perch']), s, w)
 
 # ---- memory: a lit window is 1 MB
-@fig('memory', 'Claude の会話 1 つのメモリ（Utatane を含む）。起きているとき 229 MB、眠っているとき 3.3 MB。窓 1 つが 1 MB のビルで、起きているときは 229 の窓が灯り、眠っているときは 3.3 だけ残る。30 分使わないと眠り、話しかけると 4〜5 秒で起きる')
+@fig('memory', 'Claude の会話 1 つのメモリ（Utatane を含む）。起動中は 229 MB、休眠中は 3.3 MB。窓 1 つが 1 MB のビルで、起動中は 229 の窓が灯り、休眠中は 3.3 だけ残る。30 分使わないと休眠し、文を送ると 4〜5 秒ほどで再開する')
 def memory(tier, theme):
     W, st = TIERS[tier], Stage(15); two = W > 600
     pitch, cell, cols = {324: (13, 8, 21), 460: (13, 8, 31), 620: (11, 7, 23), 838: (15, 10, 23)}[W]; rows = -(-229 // cols); bw, bh = cols * pitch + 13, rows * pitch + 13
     top, gap = 128, 162; H = top + bh + 80 if two else top + bh + gap + bh + 78; big, bird_w = (58, 84) if W != 620 else (44, 64)
     o = [rect(0, 0, W, H, NIGHT), stars([(W * a, b) for a, b in ((.24, 34), (.48, 26), (.5, 92), (.07, 50), (.73, 30))] if two else [(W * .1, 34), (W * .4, 24), (W * .07, top + bh + 60)])]
     places = [(W * .036, top), (W - W * .036 - bw, top)] if two else [((W - bw) / 2, top), ((W - bw) / 2, top + bh + gap)]
-    for i, ((x, y), lit, label, num, dim) in enumerate(zip(places, (229, 3.3), ('起きているとき', '眠っているとき'), ('229', '3.3'), (WHITE, AMBER))):
+    for i, ((x, y), lit, label, num, dim) in enumerate(zip(places, (229, 3.3), ('起動中', '休眠中'), ('229', '3.3'), (WHITE, AMBER))):
         o += [rect(x, y, bw, bh, WALL), rect(x - 6, y, bw + 12, 7, AMBER), windows(x + 7, y + 16, cols, lit, 229, pitch, cell, AMBER, OFF)]; B = Bird(st, x + bird_w * .66, y, bird_w, 'sleep' if i else 'awake')
         if i: B.at(6).peek(.7)
         else:
             o += [st.fade(rect(x + 7 + a * pitch, y + 16 + b * pitch, cell, cell, '#fff0cf'), [(0, 0, 0), (.7 + j * 2.1, 1, .15), (1.9 + j * 2.1, 0, .3)]) for j, (a, b) in enumerate(((3, 2), (9, 5), (15, 1), (18, 6), (6, 4), (12, 3)))]
             B.wait(.6).peck(3).look(14, .5).blink().hop(0, 0, 22).chirp(2).wait(.3).peck(2).face(-1).look(-10, .6).face(1).blink().peck(3).wait(.2).hop(0, 0, 14)
         nw, mb, r = Word(num, big, 'Black'), Word('MB', big * .43), x + bw; o += [B, mb.at(r, y - 16, dim, 'end'), nw.at(r - mb.w - 7, y - 16, dim, 'end'), text(r, y - big * .72 - 30, label, 15, SOFT, 'end', 600)]
-    yb = top + bh; nap, up, unit = '30 分使わないと眠る', '話しかけると 4〜5 秒で起きる', '窓 1 つが 1 MB'; z = 15
+    yb = top + bh; nap, up, unit = '30 分使わないと休眠', '文を送ると 4〜5 秒ほどで再開', '窓 1 つが 1 MB'; z = 15
     if two:
         x1 = places[0][0]; x2 = W - x1; o += [rect(0, yb, W, 2, '#3a5a8e'), text(x1, yb + 34, nap, z, WHITE, weight=600), arrow(x1 + width(nap, z) + 20, yb + 29), text(x2, yb + 34, up, z, WHITE, 'end', 600), arrow(x2 - width(up, z) - 20, yb + 29, 'left'), text(W / 2, yb + 62, unit, 15, SOFT, 'middle')]
     else: o += [text(W / 2 + 10, yb + 28, nap, z, WHITE, 'middle', 600), arrow(W / 2 - width(nap, z) / 2 - 8, yb + 23, 'down'), text(W / 2 + 10, H - 44, up, z, WHITE, 'middle', 600), arrow(W / 2 - width(up, z) / 2 - 8, H - 49, 'up'), text(W / 2, H - 18, unit, 15, SOFT, 'middle')]
@@ -165,63 +165,181 @@ def strip(rows, T, ph=132, across=600, pic=112, title=20):
                 x, h = pw + 16, ph - 12; p, e = para(x, y + 43, body, 15, c['muted'], W - x, 1.55); o += [box(0, y, pw, h, art(st, pw, h)), fit(name, title - 1.5, W - x).at(x, y + 18, c['ink']), p]; low = max(y + h, e - 14); y = low + 24
         return page(st, W, low, *o)
     return draw
-fig('steps', '1. 眠る: 誰も見ていない会話が 30 分使われないと、プロセスを終了する。空きメモリが少ないときは、長く放っている会話から早めに眠らせる。2. 眠ったまま読める: 会話は一覧に残り、開くと最後の回答が出る。読むだけなら起こさない。3. 起きる: 「再開」を押すか文を送ると、4〜5 秒ほどで続きから始まる')(strip([
-    ('眠る', '誰も見ていない|会話が|30 分|使われないと、|プロセスを|終了します。', sc.sleep), ('眠ったまま読める', '開くと|最後の回答が|出ます。|読むだけなら|起こしません。', sc.read), ('起きる', '「再開」を|押すか|文を送ると、|4〜5 秒ほどで|続きから|始まります。', sc.wake)], 12.5))
-fig('keep', '1 か所で見つかる: Claude Code、Codex、Antigravity の会話を、フォルダごとに新しい順で並べる。Utatane の外で始めた会話も、Codex と Antigravity のアプリで話した会話も出る。中身まで探せる: 全文検索は 2.2 GB の会話で約 4 秒だった。索引は作らない')(strip([
-    ('1 か所で見つかる', '3 つの CLI の会話を、|フォルダごとに|新しい順で|並べます。|Utatane の外で|始めた会話も|出ます。', sc.find), ('中身まで探せる', '全文検索は|2.2 GB の会話で|約 4 秒でした。|索引は|作りません。', sc.search)], 15, 112))
-fig('more', '並べる: 別々のフォルダの会話を、画面を分けて並べる。残りを見る: 5 時間と週の残り枠、API 料金に当てはめた費用の概算を見る。横に開く: Git の変更、ファイル、メモを会話の横に開く。任せる: エージェントが別のエージェントに仕事を頼む（ほかのフォルダの相手には、利用者の許可が必要）。分け合う: MCP サーバーを 3 つの CLI で共有し、使うときだけ起動する')(strip([
-    ('並べる', '別々のフォルダの|会話を、|画面を|分けて|並べます。', sc.split), ('残りを見る', '5 時間と|週の残り枠と、|費用の|概算を|見られます。', sc.gauge), ('横に開く', 'Git の変更、|ファイル、|メモを|会話の横に|開きます。', sc.diff),
-    ('任せる', 'エージェントが|別の|エージェントに|仕事を|頼めます。', sc.handoff), ('分け合う', 'MCP サーバーを|3 つの CLI で|共有し、|使うときだけ|起動します。', sc.lamp)], 13, 88, 700, 104, 18))
+fig('talks', '一覧: Claude Code、Codex、Antigravity の会話をフォルダごとに新しい順で並べる。検索と再開: 全文を検索でき、選んだ会話は続きから再開できる。消えずに残る: Claude Code は標準の設定では 30 日を過ぎた会話を消すが、Utatane には残る')(strip([
+    ('一覧', 'Claude Code、|Codex、|Antigravity の|会話を|フォルダごとに|新しい順で|並べます。', sc.find), ('検索と再開', '全文を|検索でき、|選んだ会話は|続きから|再開できます。', sc.search),
+    ('消えずに残る', 'Claude Code は|標準の設定では|30 日を|過ぎた会話を|消しますが、|Utatane には|残ります。', sc.keepsake)], 15))
+
+# ---- the three big features: a heading larger than the others
+def big(parts):
+    def draw(tier, theme):
+        W, c = TIERS[tier], THEME[theme]; size = 24 if W < 600 else 29; rows = ['']
+        for p in parts:
+            if Word(rows[-1] + p, size).w > W - 30: rows.append(p)
+            else: rows[-1] += p
+        lh = size * 1.32; return page(Stage(9), W, len(rows) * lh + 12, rect(0, 8, 10, len(rows) * lh - 2, c['perch']), *(Word(r, size).at(24, 6 + lh * (i + .78), c['ink']) for i, r in enumerate(rows)))
+    return draw
+for key, parts in (('sleep', ('使っていない', 'エージェントを', '自動で休眠')), ('away', ('スマホからも', '同じ会話を', '開ける')), ('talks', ('3 つの CLI の会話を', '一覧・検索・再開'))): fig(f'f-{key}', ''.join(parts))(big(parts))
+
+# ---- the small ones, many to a row
+MORE = [('画面分割', '別々のフォルダの|会話を|並べて|表示する', sc.split), ('指示の予約', '作業中の|エージェントに、|次の|指示を|予約する', sc.queue), ('制限解除後の再開', '利用制限が|解けたあとに|続きを|送るよう|予約する', sc.limit), ('残り枠と費用', '5 時間と|週の|残り枠、|費用の|概算を|見る', sc.gauge),
+        ('差分・ファイル・メモ', 'Git の変更、|ファイル、|メモを|会話の横に|開く', sc.diff), ('エージェント間の依頼', 'エージェントが|別の|エージェントに|仕事を|頼む', sc.handoff), ('開発中のページの共有', 'PC で|動かしている|開発中の|ページを|スマホで|開く', sc.show), ('MCP サーバーの共有', '1 つの|MCP サーバーを|3 つの CLI から|使う', sc.lamp)]
+@fig('more', '。'.join(f'{a}: {re.sub("[|]", "", t)}' for a, t, _ in MORE))
+def more(tier, theme):
+    W, c, st = TIERS[tier], THEME[theme], Stage(14); cols = 4 if W > 600 else 2; g = 18 if W > 700 else 14; w = (W - g * (cols - 1)) / cols; ph = 88 if W > 700 else 78; o, y = [], 0; size = min(18, 18 * w / max(Word(a, 18).w for a, _, _ in MORE))
+    for r in range(0, 8, cols):
+        low = 0
+        for i, (name, body, art) in enumerate(MORE[r:r + cols]):
+            x = i * (w + g); p, e = para(x, y + ph + 50, body, 15 if W in (838, 460) else 14, c['muted'], w, 1.5); o += [box(x, y, w, ph, art(st, w, ph)), Word(name, size).at(x, y + ph + 26, c['ink']), p]; low = max(low, e)
+        y = low + 14
+    return page(st, W, y - 28, *o)
 
 # ---- away from the desk
-AWAY = [('確認に答える', 'コマンドを|実行して|よいかの確認に、|その場で|許可か拒否を|選べます。', sc.ask), ('次を頼んでおく', '作業中の相手にも|次の指示を|予約できます。|画像も|送れます。', sc.queue),
-        ('制限が解けたら続ける', '利用制限に|達したら、|解除後に|続きを送るよう|予約できます。', sc.limit), ('できたものを見る', 'PC で動かしている|開発中の|ページを、|スマホで|開けます。', sc.show)]
+AWAY = [('続きを送る', 'PC で始めた|会話の続きを、|スマホから|文や画像で|送れます。', sc.share), ('確認に答える', 'コマンドを|実行してよいかの|確認には、|その場で|許可か拒否を|選べます。', sc.ask),
+        ('通知で知る', '回答の完了と|確認待ちは|通知で|届きます。', sc.bell)]
 def shot(name, crop, w):
     from PIL import Image
     im = Image.open(os.path.join(ROOT, 'docs', 'images', name)).convert('RGB').crop(crop); im = im.resize((w, round(im.height * w / im.width)), Image.LANCZOS)
     b = io.BytesIO(); im.save(b, 'WEBP', quality=88, method=6); return base64.b64encode(b.getvalue()).decode()
-@fig('away', '確認に答える: コマンドを実行してよいかの確認が届いたら、その場で許可か拒否を選べる。次を頼んでおく: 作業中の相手にも次の指示を予約でき、画像も送れる。制限が解けたら続ける: 利用制限に達したら、解除後に続きを送るよう予約でき、眠っている会話も時刻になれば起こして送る。できたものを見る: PC で動かしている開発中のページをスマホで開ける。あわせて、スマホの実際の画面。コマンドを実行してよいかの確認と、拒否・許可のボタンが出ている')
+@fig('away', '続きを送る: PC で始めた会話の続きを、スマホから文や画像で送れる。確認に答える: コマンドを実行してよいかの確認には、その場で許可か拒否を選べる。通知で知る: 回答の完了と確認待ちは通知で届く。あわせて、スマホの実際の画面。コマンドを実行してよいかの確認と、拒否・許可のボタンが出ている')
 def away(tier, theme):
     W, c, st = TIERS[tier], THEME[theme], Stage(14); side = W > 600; pw = {838: 290, 620: 220}.get(W, W); L = W - pw - 26 if side else W; pic = 116 if W in (838, 460) else 96; o, y = [], 0
     for name, body, art in AWAY:
-        x = pic + 16; p, e = para(x, y + 42, body, 15, c['muted'], L - x, 1.5); o += [box(0, y, pic, 74, art(st, pic, 74)), fit(name, 18, L - x).at(x, y + 17, c['ink']), p]; low = max(y + 74, e - 15); y = low + (30 if W > 700 else 22)
-    ph = max(low, 400) if side else 390; px, py = (W - pw, 0) if side else (0, low + 26); fw = {838: 226, 620: 184}.get(W, 236); x = (pw - fw) / 2
+        x = pic + 16; p, e = para(x, y + 42, body, 15, c['muted'], L - x, 1.5); o += [box(0, y, pic, 78, art(st, pic, 78)), fit(name, 19, L - x).at(x, y + 18, c['ink']), p]; low = max(y + 78, e - 15); y = low + (44 if W > 700 else 24)
+    ph = max(low, 372) if side else 390; px, py = (W - pw, 0) if side else (0, low + 26); fw = {838: 226, 620: 184}.get(W, 236); x = (pw - fw) / 2
     b = Bird(st, x + fw * .25, 76, 54, 'awake', -1); b.wait(.6).blink().walk(fw * .5, 60).look(-20, .7).hop(0, 0, 12).chirp(2).face(1).walk(-fw * .5, 60).look(-20, .6).face(-1).wait(.3).blink()
     o += [box(px, py, pw, ph, rect(0, 0, pw, ph, DUSK) + f'<circle cx="{n(pw * .84)}" cy="46" r="24" fill="{SUN}"/>' + rect(0, ph - 40, pw, 40, '#35619f')
               + f'<rect x="{n(x)}" y="76" width="{fw}" height="{n(ph)}" rx="16" fill="#0a0b0d" stroke="{WHITE}" stroke-width="3"/><image x="{n(x + 7)}" y="87" width="{fw - 14}" height="{n((fw - 14) * 1160 / 780)}" href="data:image/webp;base64,{shot("phone-ask.png", (0, 0, 780, 1160), 520)}"/>' + str(b))]
     return page(st, W, max(low, ph) if side else py + ph, *o)
 
-# ---- one egg on two strings: when one is cut, the other holds
-@fig('link', 'CLI が消しても残る: Claude Code は標準の設定では 30 日を過ぎた会話を消す。Utatane は会話ファイルにもう 1 つの名前（ハードリンク）を付けるので、元が消えても残り、容量も増えない。2 本のひもで吊った卵の、CLI 側のひもが切れても、Utatane 側のひもで残っている')
-def link(tier, theme):
-    W, st = TIERS[tier], Stage(15); small = W < 600; H = 384 if small else 290; cx = W * .5 if small else W * .72; dx = min(88, W * .27); top, L, cut = 85, 128, 4.2; x1, x2 = cx - dx, cx + dx
-    lean = math.asin(dx / L); a0, ey = math.degrees(lean), top + L * math.cos(lean); o = [rect(0, 0, W, H, DAY), cloud(W * (.44 if not small else .02), 262 if not small else 210, .5), rect(x1 - 60 if not small else 0, 52, dx * 2 + 120 if not small else W, 7, AMBER)]
-    def tag(x, s): z = Word(s, 14, 'Bold'); return rect(x - z.w / 2 - 9, 59, z.w + 18, 26, WHITE) + z.at(x, 77, NAVY, 'middle')
-    o += [st.fade(f'<path d="M{n(x1)} {top}L{n(cx)} {n(ey)}" stroke="{NAVY}" stroke-width="2.5"/>', [(0, 1, 0), (cut, 0, .06), (12.7, 1, .4)])]
-    swing = [(0, a0, 'linear'), (cut, a0, IO)] + [(cut + .6 + i * .6, v, IO) for i, v in enumerate((-22, 14, -9, 5, -2, 0))] + [(11.4, 0, IO), (12.6, a0, 'linear')]
-    hold = f'<path d="M0 0V{L}" stroke="{NAVY}" stroke-width="2.5"/><ellipse cx="0" cy="{L + 24}" rx="22" ry="28" fill="{EGG}"/><path d="M-8 {L + 17}l8 7-8 7M3 {L + 32}h9" fill="none" stroke="{NAVY}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>'
-    o += [f'<g transform="translate({n(x2)} {top})">' + st.move(hold, swing, lambda v: f'rotate({n(v)}deg)', f' transform="rotate({n(a0)})"') + '</g>', tag(x2, 'Utatane の名前')]
-    o += [st.fade(st.move(tag(x1, 'CLI の名前'), [(0, STILL, 'linear'), (cut, STILL, IN), (cut + .9, (0, 90), 'step-end'), (12, STILL, 'linear')]), [(0, 1, 0), (cut + .3, 0, .6), (12.5, 1, .5)]),
-          st.fade(Word('30 日', 20).at(x1 - 22, 122, '#a02018', 'middle'), [(0, 0, 0), (cut - 1.6, 1, .3), (cut + 2.4, 0, .5)])]
-    b = Bird(st, cx, 52, 44, 'awake'); b.wait(.6).blink().look(-12, .6).at(cut + .05).hop(0, 0, 8, .3).flutter(4).face(-1).look(-24, 1.4).blink().chirp(1).look(-24, .6).face(1).blink(); o += [b]
-    if small: o += [Word('CLI が消しても残る', 19).at(18, H - 94, NAVY), para(18, H - 66, 'もう 1 つの名前を|付けておくので、|元が消えても|残ります。|容量も|増えません。', 15, NAVY, W - 32, 1.55)[0]]
-    else: tw = x1 - 60 - 28 - 14; o += [fit('CLI が消しても残る', 21, tw).at(28, 60, NAVY), para(28, 92, 'Claude Code は、|標準の設定では|30 日を|過ぎた会話を|消します。|もう 1 つの|名前を|付けておくので、|元が|消えても残り、|容量も|増えません。', 15, NAVY, tw, 1.6)[0]]
+# ---- how it is built: the town, floor by floor. A question from the phone wakes the one that sleeps
+def packet(st, pts, t, d):
+    """A lit window that travels along pts, from t on, d seconds a leg."""
+    seq = [(0, STILL, 'linear'), (t, STILL, 'linear')] + [(t + d * (i + 1), (x - pts[0][0], y - pts[0][1]), 'linear') for i, (x, y) in enumerate(pts[1:])]; e = seq[-1][0]
+    seq[-1] = (*seq[-1][:2], 'step-end'); seq.append((e + .2, STILL, 'linear')); x, y = pts[0]
+    return st.fade(st.move(rect(x - 4.5, y - 4.5, 9, 9, SUN), seq), [(0, 0, 0), (t, 1, .05), (e - .05, 0, .05)])
+@fig('parts', '全体の構成。PC の窓（WebView2 と xterm.js）とスマホのブラウザ（Tailscale Serve 経由）が、HTTP と WebSocket で Utatane 本体につながる。本体は Rust の 1 プロセスで、127.0.0.1:18800 で待ち受け、画面の配信、端末の管理、休眠の判定、予約と通知、会話の検索、MCP の窓口を受け持つ。本体は ConPTY で Claude Code、Codex、Antigravity を動かし、MCP サーバーは使うときだけ起動する。会話ファイルは CLI が書き、Utatane が読む')
+def parts(tier, theme):
+    W, st = TIERS[tier], Stage(17); small = W < 600; m = 16 if small else 28; iw = W - 2 * m; g = 14 if small else 18; z = 15 if W == 460 else 14; wires, boxes, birds, notes = [], [], [], []
+    def wire(x, a, b): wires.append(f'<path d="M{n(x)} {n(a)}V{n(b)}" stroke="#6f93c9" stroke-width="2.5"/>')
+    def label(x, y, s): notes.append(rect(x + 7, y - 13, width(s, z) + 8, 18, NIGHT) + text(x + 11, y, s, z, SOFT))
+    def room(x, y, w, h, name, body, lights=None):
+        boxes.append(rect(x, y, w, h, WALL) + rect(x - 3, y, w + 6, 6, AMBER) + fit(name, 17.5, w - 24, 'Bold').at(x + 12, y + 31, WHITE) + para(x + 12, y + 52, body, z, SOFT, w - 20, 1.4)[0])
+        if lights:
+            d = ''.join(f'M{n(x + 12 + i * 13)} {n(y + h - 17)}h7v7h-7z' for i in range(int((w - 20) // 13))); boxes.append(f'<path d="{d}" fill="{OFF}"/>' + st.fade(f'<path d="{d}" fill="{AMBER}"/>', lights))
+    def sit(x, y, *a): b = Bird(st, x, y, 38 if small else 44, *a); birds.append(b); return b
+    # the screens
+    y1, h1, w1 = 62, 82 if small else 66, (iw - g) / 2; xs = [m, m + w1 + g]; c1 = [x + w1 / 2 for x in xs]; y2 = y1 + h1 + 58
+    room(xs[0], y1, w1, h1, 'PC の窓', 'WebView2 と|xterm.js'); room(xs[1], y1, w1, h1, 'スマホ', 'ブラウザと|Tailscale Serve')
+    for x, s in zip(c1, ('WebSocket', 'HTTPS')): wire(x, y1 + h1, y2); label(x, y1 + h1 + 33, s)
+    # the core
+    jobs = ('画面の配信', '端末の管理', '休眠の判定', '予約と通知', '会話の検索', 'MCP の窓口'); cols = 2 if small else 3; head = 76 if small else 52; h2 = head + 6 // cols * 42 + 8; y3 = y2 + h2 + 86; cw = (iw - 24 - (cols - 1) * 10) / cols; what = 'Rust の 1 プロセス・127.0.0.1:18800'
+    boxes.append(rect(m, y2, iw, h2, '#23457c') + rect(m - 3, y2, iw + 6, 6, AMBER) + Word('Utatane 本体', 21).at(m + 14, y2 + 36, WHITE) + (text(m + 14, y2 + 60, what, z, '#d5e3f7') if small else text(m + iw - 14, y2 + 35, what, 14.5, '#d5e3f7', 'end')))
+    for i, j in enumerate(jobs): x, y = m + 12 + i % cols * (cw + 10), y2 + head + i // cols * 42; boxes.append(rect(x, y, cw, 34, NIGHT) + Word(j, 15, 'Bold').at(x + cw / 2, y + 22.5, WHITE, 'middle'))
+    # the agents, and the servers they share
+    names = {'claude': ('Claude Code', '会話ごとに|1 プロセス'), 'codex': ('Codex', '共有の|サーバー 1 つ'), 'agy': ('Antigravity', '会話ごとに|1 プロセス'), 'mcp': ('MCP サーバー', '使うときだけ|起動')}
+    q, order = (2, ('mcp', 'claude', 'codex', 'agy')) if small else (4, ('claude', 'codex', 'agy', 'mcp')); h3 = 98; w3 = (iw - g * (q - 1)) / q; at = {}; up, off, mu, mo = 3.6, 12.6, 6.6, 9.4
+    lit = {'claude': [(0, 1, 0), (5, .55, .3), (5.6, 1, .3)], 'codex': [(0, 1, 0), (9, .55, .3), (9.6, 1, .3)], 'agy': [(0, 0, 0), (up, 1, .3), (off, 0, .8)], 'mcp': [(0, 0, 0), (mu, 1, .3), (mo, 0, .6)]}
+    for i, k in enumerate(order): x, y = m + i % q * (w3 + g), y3 + i // q * (h3 + 58); at[k] = (x + w3 / 2, y); room(x, y, w3, h3, *names[k], lit[k])
+    y4 = max(y for _, y in at.values()) + h3 + 34; fw = iw if small else at['agy'][0] + w3 / 2 - m
+    for k in order[:q]: wire(at[k][0], y2 + h2, y4 if small or k != 'mcp' else y3)
+    label(at['claude'][0], y2 + h2 + 26, 'ConPTY'); label(at['mcp'][0], y2 + h2 + 26, 'stdio')
+    low = 68 if W < 400 else 46; boxes.append(rect(m, y4, fw, low, WALL) + rect(m - 3, y4, fw + 6, 6, AMBER) + Word('会話ファイル', 17.5, 'Bold').at(m + 12, y4 + 32, WHITE) + (text(m + 12, y4 + 54, 'CLI が書き、Utatane が読む', z, SOFT) if W < 400 else text(m + fw - 12, y4 + 31, 'CLI が書き、Utatane が読む', z, SOFT, 'end')))
+    # who does what
+    side = lambda k: (at[k][0] - w3 * .27, at[k][1])
+    sit(xs[1] + w1 * .8, y1, 'awake').wait(.4).peck(3).chirp(1).at(11.6).blink().hop(0, 0, 8).chirp(1); sit(xs[0] + w1 * .8, y1, 'awake').wait(1).look(-14, .8).blink().at(6).look(-14, .8).at(11.8).hop(0, 0, 8).blink()
+    sit(*side('claude'), 'awake').wait(.3).peck(3).look(14, .4).peck(3).blink().peck(2).look(14, .3).at(9).peck(3).blink().peck(3); sit(*side('codex'), 'awake').wait(1).blink().peck(2).doze(2).blink().peck(3).look(14, .4).peck(2)
+    sit(*side('agy'), 'sleep').at(up).wake().peck(3).blink().peck(3).look(14, .3).peck(3).at(10.4).chirp(1).blink().wait(.4).sleep(); sit(*side('mcp'), 'sleep').at(mu).wake().peck(3).blink().chirp(1).sleep()
+    top, down = y2, y2 + h2; run = lambda x, a, b, t, d=.7: packet(st, [(x, a), (x, b)], t, d)
+    go = [run(c1[1], y1 + h1, top, 1.9), run(at['agy'][0], down, at['agy'][1], 2.9), run(at['mcp'][0], down, at['mcp'][1], 5.8), run(at['mcp'][0], at['mcp'][1], down, 8.8), run(at['agy'][0], at['agy'][1], down, 10, .6), run(at['claude'][0], at['claude'][1], down, 3.4, .6), run(c1[0], top, y1 + h1, 4.2, .6)] + [run(x, top, y1 + h1, 10.9) for x in c1]
+    H = y4 + low + 24; return page(st, W, H, rect(0, 0, W, H, NIGHT), stars([(W * a, b) for a, b in ((.05, 26), (.3, 18), (.52, 34), (.7, 14), (.95, 40))]), *wires, *notes, *go, *boxes, *birds)
+
+# ---- one sleep, as the memory sees it: the bird goes along the roofs
+@fig('cycle', '休眠と再開の流れとメモリの模式図。作業中と待機中は 229 MB。30 分使われないとプロセスを終了し、休眠中は 3.3 MB。文が届くと 4〜5 秒ほどで再開し、229 MB に戻る。鳥が高い屋根で働き、うとうとし、低い屋根に降りて眠り、起こされて高い屋根へ戻る')
+def cycle(tier, theme):
+    W, st = TIERS[tier], Stage(21); small = W < 600; m = 14 if small else 28; iw = W - 2 * m; p, k, rows, base = (13, 8, 7, 236) if small else (15, 9, 8, 262); hi, lo = base - rows * p - 8, base - 20; H = base + 66; s = 44 if small else 60
+    cut = [m + iw * f for f in (0, .25, .5, .77, 1)]; x = [(cut[i] + cut[i + 1]) / 2 for i in range(4)]
+    def tower(a, b):
+        d = ''.join(f'M{n(a + 7 + i * p)} {n(base - (j + 1) * p + 2)}h{k}v{k}h-{k}z' for i in range(int((b - a - 8) // p)) for j in range(rows)); return rect(a, hi, b - a, base - hi, WALL) + f'<path d="{d}" fill="{AMBER}"/>'
+    o = [rect(0, 0, W, H, NIGHT), stars([(W * a, b) for a, b in ((.06, 12), (.36, 30), (.47, 14), (.79, 18), (.97, 74))]), f'<path d="M{n(cut[2])} {hi + 3}H{n(cut[3])}" stroke="#4a6ea6" stroke-width="2" stroke-dasharray="5 6"/>', tower(cut[0], cut[2]), rect(cut[2], lo, cut[3] - cut[2], base - lo, WALL), rect(cut[2] + 9, base - p + 2, k, k, AMBER), tower(cut[3], cut[4])]
+    o += [f'<path d="M{n(cut[0])} {hi + 3}H{n(cut[2])}V{lo + 3}H{n(cut[3])}V{hi + 3}H{n(cut[4])}" fill="none" stroke="{AMBER}" stroke-width="6"/>', rect(0, base, W, 2, '#3a5a8e')]
+    b = Bird(st, x[0], hi, s, 'awake', -1); b.wait(.5).peck(3).blink().peck(2).chirp(1).walk(x[1] - x[0], 60).doze(2).fly(x[2] - x[1], lo - hi, 14, 1.1).sleep(); z = b.t
+    b.at(z + 2.6).wake().chirp(1).fly(x[3] - x[2], hi - lo, 18, 1.1).peck(3).blink(); e = b.t + .4; b.at(e + .5).to('x', 0).to('y', 0)
+    say = f'<path d="M{n(x[2] - 42)} {hi + 14}h84v28h-46l-8 9v-9h-30z" fill="{WHITE}"/>' + Word('続きは？', 15, 'Bold').at(x[2], hi + 33, NAVY, 'middle')
+    o += [st.fade(str(b), [(0, 1, 0), (e, 0, .3), (e + .8, 1, .4)]), st.fade(say, [(0, 0, 0), (z + 1.7, 1, .2), (z + 3.4, 0, .3)])]
+    size = 24 if small else 34; o += [Word('229 MB', size, 'Black').at(m, 44 if small else 52, WHITE), Word('3.3 MB', size, 'Black').at(x[2], 44 if small else 52, AMBER, 'middle'), text(W - m, 42 if small else 50, '模式図', 15 if W == 460 else 14, SOFT, 'end')]
+    for i, (a, t) in enumerate((('作業', '使用中'), ('待機', '30 分'), ('休眠', '終了済み'), ('再開', '4〜5 秒'))): o += [Word(a, 17 if small else 19, 'Bold').at(x[i], base + 27, WHITE, 'middle'), text(x[i], base + 50, t, 14 if W < 400 else 15, SOFT, 'middle')]
+    return page(st, W, H, *o)
+fig('phases', '1. 見張る: 最後の出力、入力、閲覧からの時間を、15 秒ごとに調べる。2. 確かめる: 作業中、回答待ち、裏の処理、未送信の文があれば見送る。3. 終了する: Job Object を使い、CLI と子プロセスをまとめて終了する。4. 再開する: 会話の ID を渡して CLI を起動し直し、続きを開く')(strip([
+    ('1. 見張る', '最後の出力、|入力、|閲覧からの|時間を、|15 秒ごとに|調べます。', sc.watch), ('2. 確かめる', '作業中、|回答待ち、|裏の処理、|未送信の文が|あれば|見送ります。', sc.check),
+    ('3. 終了する', 'Job Object を|使い、|CLI と|子プロセスを|まとめて|終了します。', sc.sleep), ('4. 再開する', '会話の ID を|渡して|CLI を|起動し直し、|続きを|開きます。', sc.wake)], 12.5, 124, 700))
+
+# ---- the three CLIs side by side
+CLIS = [('Claude Code', '会話ごとに|1 プロセス', 'HTTP フック', 'claude --resume'), ('Codex', '共有サーバー|1 つと画面', 'サーバーの通知', 'codex resume --remote'), ('Antigravity', '会話ごとに|1 プロセス', '端末の OSC 7501', 'agy --conversation')]
+@fig('clis', 'CLI ごとの違い。Claude Code: 会話ごとに 1 プロセス。状態は HTTP フックで受け取る。再開は claude --resume。Codex: 共有サーバー 1 つと、会話ごとの画面。状態はサーバーの通知で受け取る。再開は codex resume --remote。Antigravity: 会話ごとに 1 プロセス。状態は端末の OSC 7501 で受け取る。再開は agy --conversation')
+def clis(tier, theme):
+    W, c, st = TIERS[tier], THEME[theme], Stage(13); wide = W > 600; heads = ('動かし方', '状態の受け取り方', '再開'); X = [W * f for f in ((.225, .47, .7) if W > 700 else (.26, .47, .7))]; o, y = [], 0
+    if wide: o += [text(x, 18, h, 14, c['muted'], weight=600) for x, h in zip(X, heads)] + [rect(0, 30, W, 1.5, c['rule'])]; y = 30
+    def code(x, y, s): return text(x, y, s, 15 if W == 460 else 14, c['ink']).replace('<text', '<text font-family="ui-monospace,SFMono-Regular,Consolas,monospace"')
+    for i, (name, how, state, cmd) in enumerate(CLIS):
+        b = Bird(st, 19, y + 46, 32, 'sleep' if i == 2 else 'awake', -1, slow=i, **tint(c))
+        if i == 2: b.at(5).peek(.8)
+        else: b.at(.6 + i * 1.5).peck(3).look(14, .5).blink().hop(0, 0, 4).at(8 + i).peck(2).blink()
+        o += [rect(0, y + 46, 38, 5, c['perch']), b, Word(name, 18.5 if W != 620 else 17).at(48, y + 41, c['ink'])]
+        if wide: o += [para(X[0], y + 30, how, 15, c['muted'], X[1] - X[0] - 14, 1.5)[0], text(X[1], y + 30, state, 15, c['muted']), code(X[2], y + 30, cmd)]; y += 68
+        else:
+            y += 78
+            for h, t in zip(heads, (how.replace('|', ' '), state, '')): o += [text(0, y, h, 15 if W == 460 else 14, c['muted'], weight=600), text(132, y, t, 15, c['muted']) if t else code(132, y, cmd)]; y += 26
+            y -= 8
+        o += [rect(0, y, W, 1.5, c['rule'])]
+    return page(st, W, y + 2, *o)
+
+# ---- to the phone: the wire is one's own, only the notice goes round by a cloud
+@fig('route', 'スマホとの接続。PC の Utatane 本体は 127.0.0.1 だけで待ち受け、スマホのブラウザとは自分の Tailscale の中の HTTPS でつながる。通知だけは暗号化して、Apple などの配信サーバーを通ってスマホに届く。鳥が電線の上をスマホのそばまで渡り、戻ってくる')
+def route(tier, theme):
+    W, st = TIERS[tier], Stage(15); small = W < 600; H, y, base = 300, 196, 262; m = 14 if small else 34; pw = 104 if W < 400 else 130 if small else 196; fw = 84 if small else 96; a, z = m + pw, W - m - fw; mid = (a + z) / 2; t1, t2 = (13, 14 if W < 400 else 15) if small else (16, 15)
+    cx, cy, k = mid - 10, 78, .84 if small else 1.1; x0, x9 = m + pw * .7, z + fw / 2; way = f'M{n(x0)} 132Q{n(x0)} 58 {n(cx - 60 * k)} 58M{n(cx + 96 * k)} 58Q{n(x9)} 58 {n(x9)} 118'
+    o = [rect(0, 0, W, H, DAY), rect(0, base, W, H - base, DUSK), f'<path d="{way}" fill="none" stroke="{NAVY}" stroke-width="2.5" stroke-dasharray="3 7" stroke-linecap="round"/>', cloud(cx - 72 * k, cy, k, WHITE), Word('配信サーバー', t1, 'Bold').at(cx + 3, cy - 7, NAVY, 'middle')]
+    o += [text(mid, 106, 'Apple など・暗号化した通知だけ' if W > 700 else '暗号化した通知だけ', t2, NAVY, 'middle', 600)]; top = 138
+    o += [rect(m, top, pw, base - top, WALL), rect(m - 4, top, pw + 8, 6, AMBER), Word('PC', 22, 'Black').at(m + 12, top + 36, WHITE), text(m + 12, top + 60, 'Utatane 本体', t2, WHITE, weight=600), text(m + 12, top + 82, '127.0.0.1' if small else '127.0.0.1 だけで待つ', t2, SOFT)]
+    o += [f'<rect x="{n(z)}" y="124" width="{fw}" height="{base - 124}" rx="11" fill="#0a0b0d" stroke="{WHITE}" stroke-width="3"/>', rect(z + 8, 138, fw - 16, base - 152, NIGHT), Word('スマホ', 15 if small else 18, 'Bold').at(x9, 206, WHITE, 'middle'), text(x9, 228, 'ブラウザ', 15 if W == 460 else 14, SOFT, 'middle')]
+    o += [rect(a, y, z - a, 6, AMBER), Word('Tailscale', 16 if small else 22).at(mid, y + 31, NAVY, 'middle'), text(mid, y + 53, 'HTTPS' if small else '自分の端末だけ・HTTPS', t2, NAVY, 'middle', 600)]
+    s = 36 if small else 48; l, r = a + s * .62, z - s * .62; b = Bird(st, l, y, s, 'awake', -1); b.wait(.8).peck(1)
+    if small: b.walk(r - l, 34).chirp(2).blink().wait(.4).walk(l - r, 34).face(-1).chirp(1)
+    else: b.fly(r - l, 0, 12, 1.8).chirp(2).blink().look(-12, .5).walk(l - r, max(40, (r - l) / 4)).face(-1).chirp(1)
+    note = rect(-9, -7, 18, 13, AMBER) + f'<path d="M-9-7l9 7 9-7" fill="none" stroke="{NAVY}" stroke-width="2"/>'; q = [(x0, 126), (x0 + 14, 84), (cx - 74 * k, 58), (cx + 104 * k, 58), (x9 - 12, 80), (x9, 118)]
+    seq = [(0, STILL, 'linear'), (8, STILL, 'linear')] + [(8 + t, (px - x0, py - 126), 'linear') for t, (px, py) in zip((.5, 1, 2.4, 3, 3.4), q[1:])] + [(12.4, (x9 - x0, -8), 'step-end'), (13, STILL, 'linear')]
+    o += [f'<g transform="translate({n(x0)} 126)">' + st.fade(st.move(note, seq), [(0, 0, 0), (7.6, 1, .3), (8.85, 0, .15), (10.25, 1, .15), (11.6, 0, .4)]) + '</g>', b]
+    return page(st, W, H, *o)
+
+# ---- one file with two names: the CLI drops its own, and the other still leads there
+@fig('names', '1 つの中身に 2 つの名前。CLI のフォルダにある名前と、Utatane の conversations フォルダにある名前（ハードリンク）が、同じ会話ファイルの中身を指す。30 日が過ぎて CLI の名前が消えても、Utatane の名前から中身にたどり着ける。鳥が中身の卵を温めている')
+def names(tier, theme):
+    W, st = TIERS[tier], Stage(15); small = W < 600; H, y, ty, cut = 236, 198, 30, 4.4; cx = W / 2; cw = min(230, (W - 44) / 2); x1, x2 = (16, W - 16 - cw) if small else (W * .06, W * .94 - cw)
+    def card(x, a, b): return rect(x, ty, cw, 54, WHITE) + fit(a, 16, cw - 20, 'Bold').at(x + 10, ty + 23, NAVY) + text(x + 10, ty + 43, b, 15 if W == 460 else 14, '#48607f')
+    tie = lambda x: f'<path d="M{n(x + cw / 2)} {ty + 54}V{y - 22}H{n(cx)}" fill="none" stroke="{SUN}" stroke-width="3"/>'; gone = [(0, 1, 0), (cut, 0, .5), (12.6, 1, .5)]
+    o = [rect(0, 0, W, H, DUSK), rect(0, y, W, 6, AMBER), rect(0, y + 6, W, 40, '#35619f'), st.fade(tie(x1), gone), tie(x2), st.fade(f'<path d="M{n(x1)} {ty}h{n(cw)}v54h{n(-cw)}z" fill="none" stroke="#8fb0dc" stroke-width="2" stroke-dasharray="5 6"/>', [(0, 0, 0), (cut + .3, 1, .3), (12.5, 0, .4)])]
+    o += [st.fade(st.move(card(x1, 'CLI のフォルダ', '30 日で消える'), [(0, STILL, 'linear'), (cut, STILL, IN), (cut + .7, (0, 46), 'step-end'), (12, STILL, 'linear')]), gone), card(x2, 'Utatane のフォルダ', 'conversations')]
+    b = Bird(st, cx, y - 14, 62, 'awake'); b.wait(.8).blink().look(-10, .6).at(cut).look(16, .7).blink().flutter(4).face(-1).look(10, .7).chirp(2).face(1).doze(1).blink()
+    o += [sc.nest(cx, y, 50, (-26, -9, 9, 26), 1.5, b), text(cx, y + 28, '会話の中身は 1 つだけ', 15, WHITE, 'middle', 600)]
     return page(st, W, H, *o)
 
 # ---- light: asleep on a cloud
-@fig('light', 'すべての会話が眠っているとき、本体のメモリは約 4 MB、CPU の使用はほぼ 0。1 つのプロセスで動く: Rust で書いた本体が端末、通信、画面の配信を受け持つ。ウィンドウを閉じても働く: 閉じるとその分のメモリも空き、通知は届き続ける。重くしない: 機能を足すたびに測り、上限と記録を残す。雲の上で鳥が眠っている')
+@fig('light', 'すべての会話が休眠しているとき、本体のメモリは約 4 MB、CPU の使用はほぼ 0。1 つのプロセス: Rust で書いた 1 つのプロセスが、端末、通信、画面の配信を受け持つ。出力は 1 部だけ: 端末の出力は会話ごとに 1 MB までを 1 部だけ持ち、PC とスマホで共有する。窓は別のプロセス: ウィンドウを閉じるとその分のメモリも空き、通知は届き続ける。Codex は 1 つのサーバー: 会話が増えてもサーバーは 1 つで、使わなくなれば止める。MCP は使うときだけ: 道具の一覧は保存したものを返し、使われたときにサーバーを起動する。増やしたら測る: 機能を足すたびに測り、上限と記録を残す。雲の上で鳥が眠っている')
 def light(tier, theme):
     W, c, st = TIERS[tier], THEME[theme], Stage(12); small = W < 600; m = 20 if small else 30; k = 1 if W == 838 else .84 if W == 620 else .85; H0 = 262 if small else 214
-    o = [rect(0, 0, W, H0, DAY), text(m, 48, 'すべて眠っているときの本体', 15, NAVY, weight=600), Word('約 4 MB', 62 * k, 'Black').at(m, 114 if not small else 104, NAVY), Word('CPU の使用はほぼ 0', 20 * k + (1 if small else 0), 'Bold').at(m, 154 if not small else 136, NAVY)]
+    o = [rect(0, 0, W, H0, DAY), text(m, 48, 'すべて休眠しているときの本体', 15, NAVY, weight=600), Word('約 4 MB', 62 * k, 'Black').at(m, 114 if not small else 104, NAVY), Word('CPU の使用はほぼ 0', 20 * k + (1 if small else 0), 'Bold').at(m, 154 if not small else 136, NAVY)]
     cx, cy, s = (W * .76, 164, 1.25 * k) if not small else (W * .66, 236, .95); b = Bird(st, cx, cy - 42 * s, 108 * k if not small else 84); b.at(5.2).peek(.9).to('w', .7, .2).wait(.3).to('w', 1, .2)
     if not small: o += [st.move(cloud(W * .42, 200, .4), [(0, STILL, IO), (6, (22, 0), IO), (12, STILL, IO)])]
     o += [st.move(cloud(cx - 75 * s, cy, s, '#cde2fa') + str(b), [(0, STILL, IO), (3, (7, -7), IO), (6, STILL, IO), (9, (-7, -5), IO), (12, STILL, IO)])]
-    rows = [('1 つのプロセスで動く', 'Rust で書いた本体が|端末、|通信、|画面の配信を|受け持ちます。'), ('ウィンドウを閉じても働く', '閉じると|その分の|メモリも空き、|通知は|届き続けます。'), ('重くしない', '機能を|足すたびに測り、|上限と記録を|残しています。')]
-    g = 24; w = (W - 2 * g) / 3; low, y = 0, H0 + 36
-    for i, (a, t) in enumerate(rows):
-        x, room = (0, W) if small else (i * (w + g), w); p, e = para(x, y + 26, t, 15, c['muted'], room, 1.6); o += [fit(a, 18, room).at(x, y, c['ink']), p]; low = max(low, e - 14)
-        if small: y = e + 14
-    return page(st, W, low, *o)
+    rows = [('1 つのプロセス', 'Rust で書いた|1 つのプロセスが、|端末、|通信、|画面の配信を|受け持ちます。'), ('出力は 1 部だけ', '端末の出力は|会話ごとに|1 MB までを|1 部だけ持ち、|PC とスマホで|共有します。'), ('窓は別のプロセス', 'ウィンドウを|閉じると|その分の|メモリも空き、|通知は|届き続けます。'),
+            ('Codex は 1 つのサーバー', '会話が|増えても|サーバーは|1 つで、|使わなくなれば|止めます。'), ('MCP は使うときだけ', '道具の一覧は|保存したものを|返し、|使われたときに|サーバーを|起動します。'), ('増やしたら測る', '機能を|足すたびに測り、|上限と記録を|残しています。')]
+    g, cols = 24, 1 if small else 3; w = (W - (cols - 1) * g) / cols; y = H0 + 36
+    for r in range(0, 6, cols):
+        low = 0
+        for i, (a, t) in enumerate(rows[r:r + cols]):
+            x = i * (w + g); p, e = para(x, y + 27, t, 15, c['muted'], w, 1.6); o += [fit(a, 18, w).at(x, y, c['ink']), p]; low = max(low, e)
+        y = low + (14 if small else 22)
+    return page(st, W, y - (28 if small else 36), *o)
 
 # ---- promises
 PROM = [('勝手に答えない', '「実行してよいか」にも|「信頼するか」にも、|代わりに|答えることは|ありません。', sc.wait), ('会話を消さない', '消す機能が|ありません。|アーカイブは|一覧から|隠すだけです。', sc.brood),

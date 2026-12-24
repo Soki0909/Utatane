@@ -18,7 +18,7 @@ Claude Code、Codex、Antigravity の CLI を 1 つの画面に並べて動か�
 <!-- github-readme-svg:roof -->
 <picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/roof-narrow-dark.svg"><img src="docs/readme/roof-narrow-light.svg" width="100%" align="absbottom" alt="画面の上を、起きている鳥が眠っている鳥のそばまで忍び足で歩き、戻っていく"></picture><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/roof-compact-dark.svg"><img src="docs/readme/roof-compact-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/roof-mid-dark.svg"><img src="docs/readme/roof-mid-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/roof-dark.svg"><img src="docs/readme/roof-light.svg" align="absbottom" alt=""></picture>
 <!-- /github-readme-svg -->
-<a href="docs/images/pc.png"><img src="docs/images/pc.png" width="100%" align="absbottom" alt="左で Claude が作業し、右の会話は眠ったまま最後の回答を見せている"></a>
+<a href="docs/images/pc.png"><img src="docs/images/pc.png" width="100%" align="absbottom" alt="左で Claude が作業し、右の会話は休眠したまま最後の回答を見せている"></a>
 </p>
 
 *A terminal multiplexer for Windows that runs Claude Code, Codex and Antigravity side by side while keeping memory use low. Idle agents are put to sleep, then pick up where they left off. The UI is in Japanese.*
@@ -28,10 +28,10 @@ Claude Code、Codex、Antigravity の CLI を 1 つの画面に並べて動か�
 <a href="#background"><picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/toc-01-narrow-dark.svg"><img src="docs/readme/toc-01-narrow-light.svg" width="49%" align="absbottom" alt="01 背景"></picture></a><a href="#background"><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/toc-01-compact-dark.svg"><img src="docs/readme/toc-01-compact-light.svg" width="49%" align="absbottom" alt=""></picture></a><a href="#background"><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/toc-01-mid-dark.svg"><img src="docs/readme/toc-01-mid-light.svg" width="49%" align="absbottom" alt=""></picture></a><a href="#background"><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/toc-01-dark.svg"><img src="docs/readme/toc-01-light.svg" width="49%" align="absbottom" alt=""></picture></a>
 <!-- /github-readme-svg -->
 <!-- github-readme-svg:toc-02 -->
-<a href="#how"><picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/toc-02-narrow-dark.svg"><img src="docs/readme/toc-02-narrow-light.svg" width="49%" align="absbottom" alt="02 うたた寝の仕組み"></picture></a><a href="#how"><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/toc-02-compact-dark.svg"><img src="docs/readme/toc-02-compact-light.svg" width="49%" align="absbottom" alt=""></picture></a><a href="#how"><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/toc-02-mid-dark.svg"><img src="docs/readme/toc-02-mid-light.svg" width="49%" align="absbottom" alt=""></picture></a><a href="#how"><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/toc-02-dark.svg"><img src="docs/readme/toc-02-light.svg" width="49%" align="absbottom" alt=""></picture></a>
+<a href="#features"><picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/toc-02-narrow-dark.svg"><img src="docs/readme/toc-02-narrow-light.svg" width="49%" align="absbottom" alt="02 特長"></picture></a><a href="#features"><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/toc-02-compact-dark.svg"><img src="docs/readme/toc-02-compact-light.svg" width="49%" align="absbottom" alt=""></picture></a><a href="#features"><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/toc-02-mid-dark.svg"><img src="docs/readme/toc-02-mid-light.svg" width="49%" align="absbottom" alt=""></picture></a><a href="#features"><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/toc-02-dark.svg"><img src="docs/readme/toc-02-light.svg" width="49%" align="absbottom" alt=""></picture></a>
 <!-- /github-readme-svg -->
 <!-- github-readme-svg:toc-03 -->
-<a href="#features"><picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/toc-03-narrow-dark.svg"><img src="docs/readme/toc-03-narrow-light.svg" width="49%" align="absbottom" alt="03 特長"></picture></a><a href="#features"><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/toc-03-compact-dark.svg"><img src="docs/readme/toc-03-compact-light.svg" width="49%" align="absbottom" alt=""></picture></a><a href="#features"><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/toc-03-mid-dark.svg"><img src="docs/readme/toc-03-mid-light.svg" width="49%" align="absbottom" alt=""></picture></a><a href="#features"><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/toc-03-dark.svg"><img src="docs/readme/toc-03-light.svg" width="49%" align="absbottom" alt=""></picture></a>
+<a href="#how"><picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/toc-03-narrow-dark.svg"><img src="docs/readme/toc-03-narrow-light.svg" width="49%" align="absbottom" alt="03 仕組み"></picture></a><a href="#how"><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/toc-03-compact-dark.svg"><img src="docs/readme/toc-03-compact-light.svg" width="49%" align="absbottom" alt=""></picture></a><a href="#how"><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/toc-03-mid-dark.svg"><img src="docs/readme/toc-03-mid-light.svg" width="49%" align="absbottom" alt=""></picture></a><a href="#how"><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/toc-03-dark.svg"><img src="docs/readme/toc-03-light.svg" width="49%" align="absbottom" alt=""></picture></a>
 <!-- /github-readme-svg -->
 <!-- github-readme-svg:toc-04 -->
 <a href="#promises"><picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/toc-04-narrow-dark.svg"><img src="docs/readme/toc-04-narrow-light.svg" width="49%" align="absbottom" alt="04 大切にしたこと"></picture></a><a href="#promises"><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/toc-04-compact-dark.svg"><img src="docs/readme/toc-04-compact-light.svg" width="49%" align="absbottom" alt=""></picture></a><a href="#promises"><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/toc-04-mid-dark.svg"><img src="docs/readme/toc-04-mid-light.svg" width="49%" align="absbottom" alt=""></picture></a><a href="#promises"><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/toc-04-dark.svg"><img src="docs/readme/toc-04-light.svg" width="49%" align="absbottom" alt=""></picture></a>
@@ -70,51 +70,135 @@ Claude Code、Codex、Antigravity の CLI を 1 つの画面に並べて動か�
 
 名前は「うたた寝」から取りました。浅い眠りなので、声をかければすぐに起き、話の続きも覚えています。
 
-<h3><a id="how"></a>
-<!-- github-readme-svg:h-how -->
-<picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/h-how-narrow-dark.svg"><img src="docs/readme/h-how-narrow-light.svg" width="100%" align="absbottom" alt="02 うたた寝の仕組み（起きている鳥、うとうとする鳥、眠る鳥）"></picture><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/h-how-compact-dark.svg"><img src="docs/readme/h-how-compact-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/h-how-mid-dark.svg"><img src="docs/readme/h-how-mid-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/h-how-dark.svg"><img src="docs/readme/h-how-light.svg" align="absbottom" alt=""></picture>
-<!-- /github-readme-svg -->
-</h3>
-
-<p>
-<!-- github-readme-svg:memory -->
-<picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/memory-narrow-dark.svg"><img src="docs/readme/memory-narrow-light.svg" width="100%" align="absbottom" alt="Claude の会話 1 つのメモリ（Utatane を含む）。起きているとき 229 MB、眠っているとき 3.3 MB。窓 1 つが 1 MB のビルで、起きているときは 229 の窓が灯り、眠っているときは 3.3 だけ残る。30 分使わないと眠り、話しかけると 4〜5 秒で起きる"></picture><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/memory-compact-dark.svg"><img src="docs/readme/memory-compact-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/memory-mid-dark.svg"><img src="docs/readme/memory-mid-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/memory-dark.svg"><img src="docs/readme/memory-light.svg" align="absbottom" alt=""></picture>
-<!-- /github-readme-svg -->
-</p>
-
-<sub>Core i7-1260P / 16 GB の PC で、会話 1 つと Utatane を合わせて測った値です（2026-12-23）。起きているときは Claude が 229 MB、Antigravity が 297 MB、Codex が 374 MB でした。Codex は会話どうしで 1 つのサーバーを共有するため、画面を閉じた直後は約 330 MB が残り、60 秒後にサーバーも止まって 3〜4 MB になります。</sub>
-
-<p>
-<!-- github-readme-svg:steps -->
-<picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/steps-narrow-dark.svg"><img src="docs/readme/steps-narrow-light.svg" width="100%" align="absbottom" alt="1. 眠る: 誰も見ていない会話が 30 分使われないと、プロセスを終了する。空きメモリが少ないときは、長く放っている会話から早めに眠らせる。2. 眠ったまま読める: 会話は一覧に残り、開くと最後の回答が出る。読むだけなら起こさない。3. 起きる: 「再開」を押すか文を送ると、4〜5 秒ほどで続きから始まる"></picture><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/steps-compact-dark.svg"><img src="docs/readme/steps-compact-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/steps-mid-dark.svg"><img src="docs/readme/steps-mid-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/steps-dark.svg"><img src="docs/readme/steps-light.svg" align="absbottom" alt=""></picture>
-<!-- /github-readme-svg -->
-</p>
-
-作業中、回答待ち、裏でコマンドが動いているとき、書きかけの文があるときは眠らせません。PC の空きメモリが少ないときは、長く放っている会話から早めに眠らせます。
-
 <h3><a id="features"></a>
 <!-- github-readme-svg:h-features -->
-<picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/h-features-narrow-dark.svg"><img src="docs/readme/h-features-narrow-light.svg" width="100%" align="absbottom" alt="03 特長（鳥が止まり木から止まり木へ飛ぶ）"></picture><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/h-features-compact-dark.svg"><img src="docs/readme/h-features-compact-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/h-features-mid-dark.svg"><img src="docs/readme/h-features-mid-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/h-features-dark.svg"><img src="docs/readme/h-features-light.svg" align="absbottom" alt=""></picture>
+<picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/h-features-narrow-dark.svg"><img src="docs/readme/h-features-narrow-light.svg" width="100%" align="absbottom" alt="02 特長（鳥が止まり木から止まり木へ飛ぶ）"></picture><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/h-features-compact-dark.svg"><img src="docs/readme/h-features-compact-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/h-features-mid-dark.svg"><img src="docs/readme/h-features-mid-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/h-features-dark.svg"><img src="docs/readme/h-features-light.svg" align="absbottom" alt=""></picture>
 <!-- /github-readme-svg -->
 </h3>
 
-<h4><a id="away"></a>
-<!-- github-readme-svg:s-away -->
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/s-away-dark.svg"><img src="docs/readme/s-away-light.svg" align="absbottom" alt="席を離れても、続きができる"></picture>
+<h4><a id="sleep"></a>
+<!-- github-readme-svg:f-sleep -->
+<picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/f-sleep-narrow-dark.svg"><img src="docs/readme/f-sleep-narrow-light.svg" width="100%" align="absbottom" alt="使っていないエージェントを自動で休眠"></picture><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/f-sleep-compact-dark.svg"><img src="docs/readme/f-sleep-compact-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/f-sleep-mid-dark.svg"><img src="docs/readme/f-sleep-mid-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/f-sleep-dark.svg"><img src="docs/readme/f-sleep-light.svg" align="absbottom" alt=""></picture>
 <!-- /github-readme-svg -->
 </h4>
 
-PC で始めた会話を、そのままスマホで開けます。
+30 分使っていないエージェントを終了し、メモリを空けます。会話は一覧に残り、最後の回答は休眠したまま読めます。「再開」を押すか文を送ると、4〜5 秒ほどで続きから始まります。
 
 <p>
-<!-- github-readme-svg:away -->
-<picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/away-narrow-dark.svg"><img src="docs/readme/away-narrow-light.svg" width="100%" align="absbottom" alt="確認に答える: コマンドを実行してよいかの確認が届いたら、その場で許可か拒否を選べる。次を頼んでおく: 作業中の相手にも次の指示を予約でき、画像も送れる。制限が解けたら続ける: 利用制限に達したら、解除後に続きを送るよう予約でき、眠っている会話も時刻になれば起こして送る。できたものを見る: PC で動かしている開発中のページをスマホで開ける。あわせて、スマホの実際の画面。コマンドを実行してよいかの確認と、拒否・許可のボタンが出ている"></picture><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/away-compact-dark.svg"><img src="docs/readme/away-compact-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/away-mid-dark.svg"><img src="docs/readme/away-mid-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/away-dark.svg"><img src="docs/readme/away-light.svg" align="absbottom" alt=""></picture>
+<!-- github-readme-svg:memory -->
+<picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/memory-narrow-dark.svg"><img src="docs/readme/memory-narrow-light.svg" width="100%" align="absbottom" alt="Claude の会話 1 つのメモリ（Utatane を含む）。起動中は 229 MB、休眠中は 3.3 MB。窓 1 つが 1 MB のビルで、起動中は 229 の窓が灯り、休眠中は 3.3 だけ残る。30 分使わないと休眠し、文を送ると 4〜5 秒ほどで再開する"></picture><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/memory-compact-dark.svg"><img src="docs/readme/memory-compact-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/memory-mid-dark.svg"><img src="docs/readme/memory-mid-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/memory-dark.svg"><img src="docs/readme/memory-light.svg" align="absbottom" alt=""></picture>
 <!-- /github-readme-svg -->
 </p>
 
-眠っている会話も予約した時刻になれば起こして続きを送ります。
+画面に出しているとき、作業中、回答待ち、裏でコマンドが動いているとき、書きかけの文があるときは休眠しません。
 
-画面は自分の Tailscale の中だけで開け、インターネットには公開しません。通知だけは暗号化して Apple などの配信サーバーを通ります。
+<h4><a id="away"></a>
+<!-- github-readme-svg:f-away -->
+<picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/f-away-narrow-dark.svg"><img src="docs/readme/f-away-narrow-light.svg" width="100%" align="absbottom" alt="スマホからも同じ会話を開ける"></picture><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/f-away-compact-dark.svg"><img src="docs/readme/f-away-compact-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/f-away-mid-dark.svg"><img src="docs/readme/f-away-mid-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/f-away-dark.svg"><img src="docs/readme/f-away-light.svg" align="absbottom" alt=""></picture>
+<!-- /github-readme-svg -->
+</h4>
+
+PC とスマホで同じ会話を共有します。
+
+<p>
+<!-- github-readme-svg:away -->
+<picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/away-narrow-dark.svg"><img src="docs/readme/away-narrow-light.svg" width="100%" align="absbottom" alt="続きを送る: PC で始めた会話の続きを、スマホから文や画像で送れる。確認に答える: コマンドを実行してよいかの確認には、その場で許可か拒否を選べる。通知で知る: 回答の完了と確認待ちは通知で届く。あわせて、スマホの実際の画面。コマンドを実行してよいかの確認と、拒否・許可のボタンが出ている"></picture><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/away-compact-dark.svg"><img src="docs/readme/away-compact-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/away-mid-dark.svg"><img src="docs/readme/away-mid-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/away-dark.svg"><img src="docs/readme/away-light.svg" align="absbottom" alt=""></picture>
+<!-- /github-readme-svg -->
+</p>
+
+<h4><a id="talks"></a>
+<!-- github-readme-svg:f-talks -->
+<picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/f-talks-narrow-dark.svg"><img src="docs/readme/f-talks-narrow-light.svg" width="100%" align="absbottom" alt="3 つの CLI の会話を一覧・検索・再開"></picture><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/f-talks-compact-dark.svg"><img src="docs/readme/f-talks-compact-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/f-talks-mid-dark.svg"><img src="docs/readme/f-talks-mid-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/f-talks-dark.svg"><img src="docs/readme/f-talks-light.svg" align="absbottom" alt=""></picture>
+<!-- /github-readme-svg -->
+</h4>
+
+<p>
+<!-- github-readme-svg:talks -->
+<picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/talks-narrow-dark.svg"><img src="docs/readme/talks-narrow-light.svg" width="100%" align="absbottom" alt="一覧: Claude Code、Codex、Antigravity の会話をフォルダごとに新しい順で並べる。検索と再開: 全文を検索でき、選んだ会話は続きから再開できる。消えずに残る: Claude Code は標準の設定では 30 日を過ぎた会話を消すが、Utatane には残る"></picture><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/talks-compact-dark.svg"><img src="docs/readme/talks-compact-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/talks-mid-dark.svg"><img src="docs/readme/talks-mid-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/talks-dark.svg"><img src="docs/readme/talks-light.svg" align="absbottom" alt=""></picture>
+<!-- /github-readme-svg -->
+</p>
+
+Utatane の外で始めた会話も、Codex と Antigravity のアプリで話した会話も出ます。
+
+<h4><a id="more"></a>
+<!-- github-readme-svg:s-more -->
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/s-more-dark.svg"><img src="docs/readme/s-more-light.svg" align="absbottom" alt="そのほかの機能"></picture>
+<!-- /github-readme-svg -->
+</h4>
+
+<p>
+<!-- github-readme-svg:more -->
+<picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/more-narrow-dark.svg"><img src="docs/readme/more-narrow-light.svg" width="100%" align="absbottom" alt="画面分割: 別々のフォルダの会話を並べて表示する。指示の予約: 作業中のエージェントに、次の指示を予約する。制限解除後の再開: 利用制限が解けたあとに続きを送るよう予約する。残り枠と費用: 5 時間と週の残り枠、費用の概算を見る。差分・ファイル・メモ: Git の変更、ファイル、メモを会話の横に開く。エージェント間の依頼: エージェントが別のエージェントに仕事を頼む。開発中のページの共有: PC で動かしている開発中のページをスマホで開く。MCP サーバーの共有: 1 つのMCP サーバーを3 つの CLI から使う"></picture><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/more-compact-dark.svg"><img src="docs/readme/more-compact-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/more-mid-dark.svg"><img src="docs/readme/more-mid-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/more-dark.svg"><img src="docs/readme/more-light.svg" align="absbottom" alt=""></picture>
+<!-- /github-readme-svg -->
+</p>
+
+費用は API 料金に当てはめた概算です。ほかのフォルダのエージェントに仕事を頼むときは、利用者の許可が必要です。
+
+<h3><a id="how"></a>
+<!-- github-readme-svg:h-how -->
+<picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/h-how-narrow-dark.svg"><img src="docs/readme/h-how-narrow-light.svg" width="100%" align="absbottom" alt="03 仕組み（起きている鳥、うとうとする鳥、眠る鳥）"></picture><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/h-how-compact-dark.svg"><img src="docs/readme/h-how-compact-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/h-how-mid-dark.svg"><img src="docs/readme/h-how-mid-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/h-how-dark.svg"><img src="docs/readme/h-how-light.svg" align="absbottom" alt=""></picture>
+<!-- /github-readme-svg -->
+</h3>
+
+<h4><a id="parts"></a>
+<!-- github-readme-svg:s-parts -->
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/s-parts-dark.svg"><img src="docs/readme/s-parts-light.svg" align="absbottom" alt="全体の構成"></picture>
+<!-- /github-readme-svg -->
+</h4>
+
+Utatane 本体が CLI を端末ごと動かし、その画面を PC とスマホに配ります。
+
+<p>
+<!-- github-readme-svg:parts -->
+<picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/parts-narrow-dark.svg"><img src="docs/readme/parts-narrow-light.svg" width="100%" align="absbottom" alt="全体の構成。PC の窓（WebView2 と xterm.js）とスマホのブラウザ（Tailscale Serve 経由）が、HTTP と WebSocket で Utatane 本体につながる。本体は Rust の 1 プロセスで、127.0.0.1:18800 で待ち受け、画面の配信、端末の管理、休眠の判定、予約と通知、会話の検索、MCP の窓口を受け持つ。本体は ConPTY で Claude Code、Codex、Antigravity を動かし、MCP サーバーは使うときだけ起動する。会話ファイルは CLI が書き、Utatane が読む"></picture><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/parts-compact-dark.svg"><img src="docs/readme/parts-compact-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/parts-mid-dark.svg"><img src="docs/readme/parts-mid-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/parts-dark.svg"><img src="docs/readme/parts-light.svg" align="absbottom" alt=""></picture>
+<!-- /github-readme-svg -->
+</p>
+
+<h4><a id="cycle"></a>
+<!-- github-readme-svg:s-cycle -->
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/s-cycle-dark.svg"><img src="docs/readme/s-cycle-light.svg" align="absbottom" alt="休眠と再開"></picture>
+<!-- /github-readme-svg -->
+</h4>
+
+会話は各 CLI がファイルに保存しているので、プロセスを終了しても残ります。再開するときは CLI を起動し直し、そのファイルから続けます。
+
+<p>
+<!-- github-readme-svg:cycle -->
+<picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/cycle-narrow-dark.svg"><img src="docs/readme/cycle-narrow-light.svg" width="100%" align="absbottom" alt="休眠と再開の流れとメモリの模式図。作業中と待機中は 229 MB。30 分使われないとプロセスを終了し、休眠中は 3.3 MB。文が届くと 4〜5 秒ほどで再開し、229 MB に戻る。鳥が高い屋根で働き、うとうとし、低い屋根に降りて眠り、起こされて高い屋根へ戻る"></picture><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/cycle-compact-dark.svg"><img src="docs/readme/cycle-compact-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/cycle-mid-dark.svg"><img src="docs/readme/cycle-mid-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/cycle-dark.svg"><img src="docs/readme/cycle-light.svg" align="absbottom" alt=""></picture>
+<!-- /github-readme-svg -->
+</p>
+
+<p>
+<!-- github-readme-svg:phases -->
+<picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/phases-narrow-dark.svg"><img src="docs/readme/phases-narrow-light.svg" width="100%" align="absbottom" alt="1. 見張る: 最後の出力、入力、閲覧からの時間を、15 秒ごとに調べる。2. 確かめる: 作業中、回答待ち、裏の処理、未送信の文があれば見送る。3. 終了する: Job Object を使い、CLI と子プロセスをまとめて終了する。4. 再開する: 会話の ID を渡して CLI を起動し直し、続きを開く"></picture><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/phases-compact-dark.svg"><img src="docs/readme/phases-compact-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/phases-mid-dark.svg"><img src="docs/readme/phases-mid-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/phases-dark.svg"><img src="docs/readme/phases-light.svg" align="absbottom" alt=""></picture>
+<!-- /github-readme-svg -->
+</p>
+
+PC の空きメモリが 1.5 GB を切ったときは、長く使っていない会話から 30 分を待たずに休眠します。
+
+<p>
+<!-- github-readme-svg:clis -->
+<picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/clis-narrow-dark.svg"><img src="docs/readme/clis-narrow-light.svg" width="100%" align="absbottom" alt="CLI ごとの違い。Claude Code: 会話ごとに 1 プロセス。状態は HTTP フックで受け取る。再開は claude --resume。Codex: 共有サーバー 1 つと、会話ごとの画面。状態はサーバーの通知で受け取る。再開は codex resume --remote。Antigravity: 会話ごとに 1 プロセス。状態は端末の OSC 7501 で受け取る。再開は agy --conversation"></picture><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/clis-compact-dark.svg"><img src="docs/readme/clis-compact-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/clis-mid-dark.svg"><img src="docs/readme/clis-mid-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/clis-dark.svg"><img src="docs/readme/clis-light.svg" align="absbottom" alt=""></picture>
+<!-- /github-readme-svg -->
+</p>
+
+Codex は画面を閉じても、作業を共有サーバーの中で続けます。
+
+<sub>Core i7-1260P / 16 GB の PC で、会話 1 つと Utatane を合わせて測った値です（2026-12-23）。起動中は Claude が 229 MB、Antigravity が 297 MB、Codex が 374 MB でした。Codex は会話どうしで 1 つのサーバーを共有するため、画面を閉じた直後は約 330 MB が残り、60 秒後にサーバーも止まって 3〜4 MB になります。</sub>
+
+<h4><a id="phone"></a>
+<!-- github-readme-svg:s-phone -->
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/s-phone-dark.svg"><img src="docs/readme/s-phone-light.svg" align="absbottom" alt="スマホとの接続"></picture>
+<!-- /github-readme-svg -->
+</h4>
+
+<p>
+<!-- github-readme-svg:route -->
+<picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/route-narrow-dark.svg"><img src="docs/readme/route-narrow-light.svg" width="100%" align="absbottom" alt="スマホとの接続。PC の Utatane 本体は 127.0.0.1 だけで待ち受け、スマホのブラウザとは自分の Tailscale の中の HTTPS でつながる。通知だけは暗号化して、Apple などの配信サーバーを通ってスマホに届く。鳥が電線の上をスマホのそばまで渡り、戻ってくる"></picture><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/route-compact-dark.svg"><img src="docs/readme/route-compact-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/route-mid-dark.svg"><img src="docs/readme/route-mid-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/route-dark.svg"><img src="docs/readme/route-light.svg" align="absbottom" alt=""></picture>
+<!-- /github-readme-svg -->
+</p>
+
+エージェントは PC で動き、スマホはその画面をブラウザで開きます。画面は自分の Tailscale の中だけで開け、インターネットには公開しません。
 
 <p>
 <!-- github-readme-svg:b-tailscale -->
@@ -122,33 +206,31 @@ PC で始めた会話を、そのままスマホで開けます。
 <!-- /github-readme-svg -->
 </p>
 
-<h4><a id="keep"></a>
-<!-- github-readme-svg:s-keep -->
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/s-keep-dark.svg"><img src="docs/readme/s-keep-light.svg" align="absbottom" alt="古い会話も残る"></picture>
+<h4><a id="files"></a>
+<!-- github-readme-svg:s-files -->
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/s-files-dark.svg"><img src="docs/readme/s-files-light.svg" align="absbottom" alt="会話の保存と検索"></picture>
 <!-- /github-readme-svg -->
 </h4>
 
+会話ファイルに、もう 1 つの名前（ハードリンク）を付けます。CLI が元のファイルを消しても中身は残り、容量も増えません。
+
 <p>
-<!-- github-readme-svg:keep -->
-<picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/keep-narrow-dark.svg"><img src="docs/readme/keep-narrow-light.svg" width="100%" align="absbottom" alt="1 か所で見つかる: Claude Code、Codex、Antigravity の会話を、フォルダごとに新しい順で並べる。Utatane の外で始めた会話も、Codex と Antigravity のアプリで話した会話も出る。中身まで探せる: 全文検索は 2.2 GB の会話で約 4 秒だった。索引は作らない"></picture><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/keep-compact-dark.svg"><img src="docs/readme/keep-compact-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/keep-mid-dark.svg"><img src="docs/readme/keep-mid-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/keep-dark.svg"><img src="docs/readme/keep-light.svg" align="absbottom" alt=""></picture>
+<!-- github-readme-svg:names -->
+<picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/names-narrow-dark.svg"><img src="docs/readme/names-narrow-light.svg" width="100%" align="absbottom" alt="1 つの中身に 2 つの名前。CLI のフォルダにある名前と、Utatane の conversations フォルダにある名前（ハードリンク）が、同じ会話ファイルの中身を指す。30 日が過ぎて CLI の名前が消えても、Utatane の名前から中身にたどり着ける。鳥が中身の卵を温めている"></picture><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/names-compact-dark.svg"><img src="docs/readme/names-compact-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/names-mid-dark.svg"><img src="docs/readme/names-mid-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/names-dark.svg"><img src="docs/readme/names-light.svg" align="absbottom" alt=""></picture>
 <!-- /github-readme-svg -->
 </p>
 
-<p>
-<!-- github-readme-svg:link -->
-<picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/link-narrow-dark.svg"><img src="docs/readme/link-narrow-light.svg" width="100%" align="absbottom" alt="CLI が消しても残る: Claude Code は標準の設定では 30 日を過ぎた会話を消す。Utatane は会話ファイルにもう 1 つの名前（ハードリンク）を付けるので、元が消えても残り、容量も増えない。2 本のひもで吊った卵の、CLI 側のひもが切れても、Utatane 側のひもで残っている"></picture><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/link-compact-dark.svg"><img src="docs/readme/link-compact-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/link-mid-dark.svg"><img src="docs/readme/link-mid-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/link-dark.svg"><img src="docs/readme/link-light.svg" align="absbottom" alt=""></picture>
-<!-- /github-readme-svg -->
-</p>
+検索は索引を作らずにファイルを直接読みます。2.2 GB の会話で約 4 秒でした。
 
 <h4><a id="light"></a>
 <!-- github-readme-svg:s-light -->
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/s-light-dark.svg"><img src="docs/readme/s-light-light.svg" align="absbottom" alt="本体も軽い"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/s-light-dark.svg"><img src="docs/readme/s-light-light.svg" align="absbottom" alt="本体の軽さ"></picture>
 <!-- /github-readme-svg -->
 </h4>
 
 <p>
 <!-- github-readme-svg:light -->
-<picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/light-narrow-dark.svg"><img src="docs/readme/light-narrow-light.svg" width="100%" align="absbottom" alt="すべての会話が眠っているとき、本体のメモリは約 4 MB、CPU の使用はほぼ 0。1 つのプロセスで動く: Rust で書いた本体が端末、通信、画面の配信を受け持つ。ウィンドウを閉じても働く: 閉じるとその分のメモリも空き、通知は届き続ける。重くしない: 機能を足すたびに測り、上限と記録を残す。雲の上で鳥が眠っている"></picture><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/light-compact-dark.svg"><img src="docs/readme/light-compact-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/light-mid-dark.svg"><img src="docs/readme/light-mid-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/light-dark.svg"><img src="docs/readme/light-light.svg" align="absbottom" alt=""></picture>
+<picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/light-narrow-dark.svg"><img src="docs/readme/light-narrow-light.svg" width="100%" align="absbottom" alt="すべての会話が休眠しているとき、本体のメモリは約 4 MB、CPU の使用はほぼ 0。1 つのプロセス: Rust で書いた 1 つのプロセスが、端末、通信、画面の配信を受け持つ。出力は 1 部だけ: 端末の出力は会話ごとに 1 MB までを 1 部だけ持ち、PC とスマホで共有する。窓は別のプロセス: ウィンドウを閉じるとその分のメモリも空き、通知は届き続ける。Codex は 1 つのサーバー: 会話が増えてもサーバーは 1 つで、使わなくなれば止める。MCP は使うときだけ: 道具の一覧は保存したものを返し、使われたときにサーバーを起動する。増やしたら測る: 機能を足すたびに測り、上限と記録を残す。雲の上で鳥が眠っている"></picture><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/light-compact-dark.svg"><img src="docs/readme/light-compact-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/light-mid-dark.svg"><img src="docs/readme/light-mid-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/light-dark.svg"><img src="docs/readme/light-light.svg" align="absbottom" alt=""></picture>
 <!-- /github-readme-svg -->
 </p>
 
@@ -157,20 +239,6 @@ PC で始めた会話を、そのままスマホで開けます。
 <a href="docs/BUDGET.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/b-budget-dark.svg"><img src="docs/readme/b-budget-light.svg" align="absbottom" alt="重さの上限と記録"></picture></a>
 <!-- /github-readme-svg -->
 </p>
-
-<h4><a id="more"></a>
-<!-- github-readme-svg:s-more -->
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/s-more-dark.svg"><img src="docs/readme/s-more-light.svg" align="absbottom" alt="ほかにできること"></picture>
-<!-- /github-readme-svg -->
-</h4>
-
-<p>
-<!-- github-readme-svg:more -->
-<picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/more-narrow-dark.svg"><img src="docs/readme/more-narrow-light.svg" width="100%" align="absbottom" alt="並べる: 別々のフォルダの会話を、画面を分けて並べる。残りを見る: 5 時間と週の残り枠、API 料金に当てはめた費用の概算を見る。横に開く: Git の変更、ファイル、メモを会話の横に開く。任せる: エージェントが別のエージェントに仕事を頼む（ほかのフォルダの相手には、利用者の許可が必要）。分け合う: MCP サーバーを 3 つの CLI で共有し、使うときだけ起動する"></picture><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/more-compact-dark.svg"><img src="docs/readme/more-compact-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/more-mid-dark.svg"><img src="docs/readme/more-mid-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/more-dark.svg"><img src="docs/readme/more-light.svg" align="absbottom" alt=""></picture>
-<!-- /github-readme-svg -->
-</p>
-
-費用は API 料金に当てはめた概算です。ほかのフォルダのエージェントに仕事を頼むときは、利用者の許可が必要です。
 
 <h3><a id="promises"></a>
 <!-- github-readme-svg:h-promises -->
@@ -239,7 +307,7 @@ cd Utatane
 2. 左上の検索欄の横にあるフォルダのボタンから、作業するフォルダを追加する
 3. フォルダ名の横の ＋ から、使うエージェントを選ぶ
 
-あとはいつもどおり話しかけるだけです。眠らせる操作は要りません。
+あとはいつもどおり話しかけるだけです。休眠の操作は要りません。
 
 <h4><a id="step-3"></a>
 <!-- github-readme-svg:step-3 -->

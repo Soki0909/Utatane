@@ -105,18 +105,25 @@ def climb(st, w, h):
             + rect(0, y, x0, 20, NAVY) + str(b))
 
 # ---- how it sleeps and wakes
+def watch(st, w, h):
+    """The hand goes round while nobody asks for anything."""
+    y = h - 18; b = Bird(st, w * .3, y, 46, 'awake', -1); b.wait(.6).look(12, .8).blink().doze(1).look(12, .8).blink().doze(1); x, r = w * .73, min(30, w * .2)
+    hand = st.move(f'<path d="M0 0V{n(-r * .72)}" stroke="{NAVY}" stroke-width="4" stroke-linecap="round"/>', [(0, 0, 'linear'), (11, 360, 'step-end'), (11.1, 0, 'linear')], lambda v: f'rotate({v}deg)')
+    ticks = ''.join(f'<path d="M0 {n(-r + 4)}v5" transform="rotate({i * 90})" stroke="{SOFT}" stroke-width="3"/>' for i in range(4))
+    return ground(w, h, DUSK, y) + f'<g transform="translate({n(x)} 44)"><circle r="{n(r)}" fill="{WHITE}"/>{ticks}{hand}<circle r="3.5" fill="{AMBER}"/></g>' + str(b)
+def check(st, w, h):
+    """Four things to rule out, one after another."""
+    y = h - 18; b = Bird(st, w * .27, y, 46, 'awake', -1); x = w * .54; q = w - x - 10; b.wait(.5); o = []
+    for i in range(4):
+        b.to('r', 18 - i * 7, .2).wait(.4); t = b.t; b.wait(.7); py = 20 + i * 15
+        done = rect(x + 8, py, 9, 9, AMBER) + f'<path d="M{n(x + 10)} {py + 5}l2 2 4-5" fill="none" stroke="{NAVY}" stroke-width="2"/>'
+        o.append(rect(x + 8, py, 9, 9, SOFT) + rect(x + 23, py + 3, (q - 32) * (.9, .6, .8, .7)[i], 4, '#8fb0dc') + st.fade(done, [(0, 0, 0), (t, 1, .1), (10.5, 0, .4)]))
+    b.to('r', 8, .2).wait(.3).chirp(2).face(1).blink().face(-1).blink()
+    return ground(w, h, DAY, y) + rect(x, 10, q, 68, WHITE) + ''.join(o) + str(b)
 def sleep(st, w, h):
     y = h - 46; b = Bird(st, w * .4, y, 58, 'sleep'); b.at(1.6).wake().peck(2).look(14, .4).blink().doze(2).sleep()
     return (rect(0, 0, w, h, NIGHT) + stars([(16, 18), (w - 30, 26), (w * .55, 14)]) + house(st, -4, y, int(w / 13) + 1, 3, 13, 7, [(0, 0, 0), (1.8, 1, .3), (b.t - 1.1, 0, 1)])
             + rect(0, y, w, 6, AMBER) + str(b))
-def read(st, w, h):
-    """A visitor reads the last answer; the sleeper sleeps on."""
-    y = h - 46; s = Bird(st, w * .28, y, 54 if w > 120 else 46, 'sleep', slow=1); r = Bird(st, w * .74, y, 40 if w > 120 else 34, 'awake'); px, pw = w * .14, w * .72; r.wait(.4)
-    for i in range(3): r.to('r', 20 - i * 8, .3).wait(1.1).to('r', 14 - i * 8, .3).wait(.8)
-    r.to('r', 8, .2).wait(.4).blink().look(16, .5).hop(0, 0, 8).blink()
-    lines = ''.join(rect(px + 9, 13 + i * 9, (pw - 18) * k, 4, f) for i, (k, f) in enumerate(((.9, DUSK), (.7, '#8fb0dc'), (.8, '#8fb0dc'))))
-    mark = st.move(rect(px + 4, 10, 3, 10, AMBER), [(0, STILL, IO), (1.9, STILL, IO), (2.2, (0, 9), IO), (4.1, (0, 9), IO), (4.4, (0, 18), IO), (8, (0, 18), IO), (8.6, STILL, IO)])
-    return (rect(0, 0, w, h, NIGHT) + rect(px, 6, pw, 34, WHITE) + lines + mark + house(st, -4, y, int(w / 13) + 1, 3, 13, 7, [(0, 0, 0)]) + rect(0, y, w, 6, AMBER) + str(s) + str(r))
 def wake(st, w, h):
     """Spoken to, it jumps up and the lights come on."""
     y = h - 46; b = Bird(st, w * (.55 if w > 120 else .7), y, 58 if w > 120 else 44, 'awake'); b.wait(.4).chirp(2).peck(2).blink().doze(1).sleep(); off = b.t; b.at(off + 2.6).wake().hop(0, 0, 8).chirp(1)
@@ -146,7 +153,30 @@ def show(st, w, h):
     ball = st.move(f'<circle cx="{n(x + 12)}" cy="36" r="5" fill="{AMBER}"/>', [(0, STILL, IO), (3.5, (q * .56, -6), IO), (7, STILL, IO), (10.5, (q * .56, -6), IO), (14, STILL, IO)])
     return ground(w, h, DAY, y) + rect(x, 9, q, 38, WHITE) + rect(x, 9, q, 9, NAVY) + ''.join(rect(x + 4 + i * 6, 12, 3, 3, SOFT) for i in range(3)) + rect(x + 6, 41, q - 12, 2, SOFT) + ball + str(b)
 
+def share(st, w, h):
+    """What is sent on the phone shows on both screens at once."""
+    y = h - 14; b = Bird(st, w * .63, y, 28, 'awake', -1); b.wait(.6).look(-12, .4).peck(2).chirp(1).face(1).look(12, .7).blink().face(-1).wait(.6).blink(); px, pw, fx, fw = 8, w * .42, w * .8, w * .15
+    row = lambda x, q, i, k, f: rect(x + 4, 17 + i * 7, (q - 8) * k, 3.5, f)
+    new = [(0, 0, 0), (2.6, 1, .15), (10.5, 0, .5)]
+    return (ground(w, h, DUSK, y) + rect(px, 10, pw, 34, WHITE) + rect(px + pw / 2 - 3, 44, 6, 10, SOFT) + rect(px + pw / 2 - 12, 54, 24, 3, SOFT) + rect(fx, 12, fw, 38, WHITE)
+            + ''.join(row(x, q, i, k, '#8fb0dc') for x, q in ((px, pw), (fx, fw)) for i, k in enumerate((.9, .6))) + st.fade(row(px, pw, 2, .75, AMBER) + row(fx, fw, 2, .75, AMBER), new) + str(b))
+def bell(st, w, h):
+    """The notice drops in, and the sleeper looks up."""
+    y = h - 14; b = Bird(st, w * .26, y, 34, 'sleep'); b.at(2.4).wake().face(-1).chirp(2).look(12, .8).blink().face(1).doze(1).sleep(); x, q = w * .5, w * .4
+    note = rect(4, 8, q - 8, 15, AMBER) + rect(8, 12, (q - 16) * .5, 2.5, NAVY) + rect(8, 17, (q - 16) * .8, 2.5, NAVY)
+    drop = [(0, (0, -30), IO), (1.9, (0, -30), OUT), (2.3, STILL, IO), (7.6, STILL, IN), (8, (0, -30), 'linear')]
+    return ground(w, h, NIGHT, y) + stars([(12, 12), (w * .38, 20)]) + rect(x, 10, q, y - 10, WHITE) + ''.join(rect(x + 7, 38 + i * 8, (q - 14) * k, 3.5, '#8fb0dc') for i, k in enumerate((.9, .6, .8)) if 45 + i * 8 < y) + box(x, 10, q, y - 10, st.move(note, drop, still=' transform="translate(0 -30)"')) + str(b)
+
 # ---- old conversations
+def keepsake(st, w, h):
+    """An egg on two strings: one is cut, and the other holds."""
+    cx, dx, L, top, cut = w * .5, min(34, w * .24), 46, 46, 3.6; a0 = math.degrees(math.asin(dx / L)); ey = top + L * math.cos(math.radians(a0))
+    swing = [(0, a0, 'linear'), (cut, a0, IO)] + [(cut + .5 + i * .5, v, IO) for i, v in enumerate((-22, 14, -8, 4, 0))] + [(11, 0, IO), (12, a0, 'linear')]
+    hold = f'<path d="M0 0V{L}" stroke="{NAVY}" stroke-width="2"/><ellipse cy="{L + 13}" rx="12" ry="15" fill="{EGG}"/>'
+    b = Bird(st, cx, 40, 34, 'awake'); b.wait(.6).blink().at(cut + .05).hop(0, 0, 3, .3).flutter(4).look(-24, 1).blink().chirp(1).look(-20, .5).blink()
+    return (rect(0, 0, w, h, DAY) + cloud(w * .62, h - 8, .3) + rect(cx - dx - 12, 40, dx * 2 + 24, 6, AMBER)
+            + st.fade(f'<path d="M{n(cx - dx)} {top}L{n(cx)} {n(ey)}" stroke="{NAVY}" stroke-width="2"/>', [(0, 1, 0), (cut, 0, .06), (12.1, 1, .4)])
+            + f'<g transform="translate({n(cx + dx)} {top})">' + st.move(hold, swing, lambda v: f'rotate({n(v)}deg)', f' transform="rotate({n(a0)})"') + '</g>' + str(b))
 def find(st, w, h):
     y = h - 16; o = []
     for i in range(3):

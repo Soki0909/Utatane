@@ -2,8 +2,6 @@
 <style>svg{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif}
 .breathe{transform-box:fill-box;transform-origin:50% 100%;animation:b 4.6s ease-in-out infinite}
 @keyframes b{50%{transform:scale(1.015,.955)}}
-.look{transform-box:fill-box;transform-origin:60% 100%;animation:l 7s ease-in-out infinite}
-@keyframes l{0%,38%,62%,100%{transform:none}42%,46%{transform:rotate(-13deg)}50%{transform:rotate(-3deg)}54%,58%{transform:rotate(-13deg)}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}</style>
 <rect x="0" y="40" width="44" height="44" fill="#f0a02e"/>
 <path transform="translate(10.8 74)" fill="#1c3761" d="M14.7 -24.8Q15.5 -24.8 16.1 -24.2Q16.7 -23.7 16.7 -22.9L16.7 -1.9Q16.7 -1.2 16.1 -0.6Q15.5 0 14.7 0L11.5 0Q10.7 0 10.1 -0.6Q9.5 -1.2 9.5 -1.9L9.5 -17.3L9.5 -17.3L4.7 -14Q4.1 -13.7 3.6 -14Q3.1 -14.2 3.1 -14.9L3.1 -18.5Q3.1 -20.4 4.7 -21.5L7.9 -23.7Q9.5 -24.8 11.5 -24.8Z"/>

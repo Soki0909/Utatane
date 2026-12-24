@@ -2,8 +2,6 @@
 <style>svg{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif}
 .breathe{transform-box:fill-box;transform-origin:50% 100%;animation:b 4.6s ease-in-out infinite}
 @keyframes b{50%{transform:scale(1.015,.955)}}
-.look{transform-box:fill-box;transform-origin:60% 100%;animation:l 7s ease-in-out infinite}
-@keyframes l{0%,38%,62%,100%{transform:none}42%,46%{transform:rotate(-13deg)}50%{transform:rotate(-3deg)}54%,58%{transform:rotate(-13deg)}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}</style>
 <rect x="0" y="77" width="158" height="5" fill="#ffb84d"/>
 <path transform="translate(0 27)" fill="#8fb8ee" d="M8.7 -11.7Q8.1 -12.8 6.8 -12.8Q5.6 -12.8 5 -11.7Q4.4 -10.5 4.4 -7.7Q4.4 -4.8 5 -3.7Q5.6 -2.5 6.8 -2.5Q8.1 -2.5 8.7 -3.7Q9.3 -4.8 9.3 -7.7Q9.3 -10.5 8.7 -11.7ZM11.4 -1.6Q9.9 0.2 6.8 0.2Q3.7 0.2 2.2 -1.6Q0.7 -3.5 0.7 -7.7Q0.7 -11.8 2.2 -13.7Q3.7 -15.5 6.8 -15.5Q9.9 -15.5 11.4 -13.7Q12.9 -11.8 12.9 -7.7Q12.9 -3.5 11.4 -1.6ZM17.1 -5.8L17.1 -5.8Q17.1 -5.7 17.1 -5.7L20.5 -5.7Q20.7 -5.7 20.7 -5.9L20.7 -11Q20.7 -11 20.7 -11Q20.7 -11 20.7 -11ZM15.1 -2.9Q14.6 -2.9 14.2 -3.3Q13.9 -3.7 13.9 -4.1L13.9 -4.5Q13.9 -5.7 14.6 -6.7L20 -14.4Q20.7 -15.3 21.9 -15.3L23 -15.3Q23.4 -15.3 23.8 -15Q24.1 -14.6 24.1 -14.1L24.1 -5.9Q24.1 -5.7 24.3 -5.7L25.2 -5.7Q25.6 -5.7 26 -5.4Q26.4 -5 26.4 -4.5L26.4 -4.1Q26.4 -3.7 26 -3.3Q25.6 -2.9 25.2 -2.9L24.3 -2.9Q24.1 -2.9 24.1 -2.8L24.1 -1.2Q24.1 -0.7 23.8 -0.4Q23.4 0 23 0L21.9 0Q21.4 0 21.1 -0.4Q20.7 -0.7 20.7 -1.2L20.7 -2.8Q20.7 -2.9 20.5 -2.9Z"/>

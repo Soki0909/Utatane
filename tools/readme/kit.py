@@ -1,4 +1,4 @@
-"""Shared pieces of the README figures: colours, lettering, the bird and the city.
+"""Shared pieces of the README figures: colours, lettering and windows.
 
 The world comes from assets/icon.svg: a bird asleep on a cursor. Its wing is the prompt's ">", its perch the "_".
 A lit window is 1 MB of memory. The light theme is the afternoon, the dark theme the night."""
@@ -57,22 +57,6 @@ def text(x, y, s, size, fill, anchor='start', weight=400):
 def rect(x, y, w, h, fill, more=''): return f'<rect x="{n(x)}" y="{n(y)}" width="{n(w)}" height="{n(h)}" fill="{fill}"{more}/>'
 
 BODY = 'M82 248C82 158 146 96 232 96 310 96 354 140 376 200 394 250 426 304 466 352H214C134 352 82 312 82 248Z'
-def bird(x, y, w, pose='sleep', body=WHITE, cut=NAVY, beak=AMBER, delay=0, flip=False):
-    """The icon's bird, w wide, its belly on y and its middle on x."""
-    k = w / 432
-    eye = {'sleep': f'<path d="M120 212Q148 246 176 212" fill="none" stroke="{cut}" stroke-width="20" stroke-linecap="round"/>',
-           'nod': f'<path d="M122 222H174" fill="none" stroke="{cut}" stroke-width="20" stroke-linecap="round"/>',
-           'awake': f'<circle cx="148" cy="214" r="21" fill="{cut}"/>'}[pose]
-    parts = (f'<path d="M98 208 34 246 98 278Z" fill="{beak}"/><path d="{BODY}" fill="{body}"/>'
-             f'<path d="M246 186 326 250 246 314" fill="none" stroke="{cut}" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>{eye}')
-    lift, legs, tilt = 0, '', {'sleep': 0, 'nod': -4, 'awake': 9}[pose]
-    if pose == 'awake':
-        lift = 46
-        legs = f'<path d="M226 330V398M286 330V398" stroke="{beak}" stroke-width="22"/>'
-    s = f'{round(-k if flip else k, 4)} {round(k, 4)}'
-    return (f'<g transform="translate({n(x)} {n(y)}) scale({s}) translate(-250 {-352 - lift})">{legs}'
-            f'<g class="{"look" if pose == "awake" else "breathe"}" style="animation-delay:{-delay}s"><g transform="rotate({tilt} 250 330)">{parts}</g></g></g>')
-
 def windows(x, y, cols, count, total, pitch, size, lit, off):
     """total windows, the first `count` of them lit from the bottom left; a part of a window for a part of a MB."""
     rows = -(-total // cols); on, dark = [], []
@@ -86,8 +70,6 @@ def windows(x, y, cols, count, total, pitch, size, lit, off):
 CSS = f'''svg{{font-family:{SANS}}}
 .breathe{{transform-box:fill-box;transform-origin:50% 100%;animation:b 4.6s ease-in-out infinite}}
 @keyframes b{{50%{{transform:scale(1.015,.955)}}}}
-.look{{transform-box:fill-box;transform-origin:60% 100%;animation:l 7s ease-in-out infinite}}
-@keyframes l{{0%,38%,62%,100%{{transform:none}}42%,46%{{transform:rotate(-13deg)}}50%{{transform:rotate(-3deg)}}54%,58%{{transform:rotate(-13deg)}}}}
 @media (prefers-reduced-motion:reduce){{*{{animation:none!important}}}}'''
 
 def svg(w, h, *parts):
