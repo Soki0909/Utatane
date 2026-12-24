@@ -39,6 +39,13 @@ async function api(path, body) {
 }
 const run = f => async (...a) => { try { await f(...a) } catch (e) { say(e.message) } }
 const command = c => api('/do', c)
+// Starting one agy may disturb another at its work, so then the user decides.
+const boot = async (path, body, then) => {
+  try { await then(await api(path, body)) } catch (e) {
+    if (e.status !== 423) throw e
+    say(''); confirm(e.message, '今起動すると、その作業が乱れることがあります。', 'それでも開く', () => boot(path, { ...body, beside: true }, then))
+  }
+}
 const by = id => S.sessions.find(s => s.id === id)
 const project = id => S.projects.find(p => p.id === id)
 const state = s => s.state === 'live' ? s.doing : s.state
@@ -201,7 +208,7 @@ const open = run(async (id, wake) => {
   document.body.classList.remove('open')
   show(id)
   side()
-  if (wake && by(id)?.state !== 'live') { say('再開しています…', 0); await api(`/s/${id}/wake`, {}); say('') }
+  if (wake && by(id)?.state !== 'live') { say('再開しています…', 0); await boot(`/s/${id}/wake`, {}, () => say('')) }
   if (!phone.matches) panes.get(id)?.term?.focus()
 })
 function split(d, id) {
@@ -331,16 +338,12 @@ const shelve = run(async (h, archived) => { await command({ do: 'archive', conve
 const renamePast = (h, then) => text('会話の名前（空なら自動の題名）', h.title, async name => { await command({ do: 'rename_past', conversation: h.id, name }); await recall(true); then?.() })
 const resume = run(async (h, anyway = false) => {
   say('再開しています…', 0)
-  let s
-  try { s = await api('/s', { kind: h.kind, project: h.project, cwd: h.cwd, conversation: h.id, title: h.title, anyway }) } catch (e) {
+  try { await boot('/s', { kind: h.kind, project: h.project, cwd: h.cwd, conversation: h.id, title: h.title, anyway }, s => { say(''); if (!by(s.id)) S.sessions.push(s); open(s.id) }) } catch (e) {
     say('')
     if (e.status === 409) return confirm(e.message, '両方で続けると、会話が混ざることがあります。', 'それでも開く', () => resume(h, true))
     if (e.status === 410) await peruse(h)
     throw e
   }
-  say('')
-  if (!by(s.id)) S.sessions.push(s)
-  open(s.id)
 })
 const peruse = async h => { document.body.classList.remove('open'); (await opened()).read(h) }
 const pastMenu = h => menu(h.title, [['play', '再開', () => resume(h)], ['talk', '読む', () => peruse(h)], ['name', '名前を変える', () => renamePast(h)],
@@ -421,10 +424,7 @@ function create(id = by(focus)?.project ?? S.projects.find(p => !p.hidden)?.id) 
 }
 const starts = (id, then) => Object.entries(KIND).map(([kind, t]) => [kind, t, async () => {
   say('起動しています…', 0)
-  const s = await api('/s', { kind, project: id })
-  say('')
-  if (!by(s.id)) S.sessions.push(s)
-  then(s.id)
+  await boot('/s', { kind, project: id }, s => { say(''); if (!by(s.id)) S.sessions.push(s); then(s.id) })
 }])
 // Beside the session in view: another that is open, or a new one.
 function beside(d) {
@@ -525,11 +525,11 @@ $('send').onsubmit = e => {
   e.preventDefault()
   const t = draft.value, id = focus
   const s = by(id)
-  if (s && s.state !== 'live' && s.kind !== 'shell') return t && run(async () => {
+  if (s && (s.state !== 'live' || s.hosted) && s.kind !== 'shell') return t && run(async () => {
     await command({ do: 'queue', id, text: t })
     if (store[`draft${id}`] === t) delete store[`draft${id}`]
     if (focus === id && draft.value === t) draft.value = ''
-    say('起こして送ります')
+    say(s.hosted ? '終わったら送ります' : '起こして送ります')
   })()
   if (t && !input(t.includes('\n') ? `\x1b[200~${t}\x1b[201~` : t)) return
   draft.value = ''; delete store[`draft${id}`]

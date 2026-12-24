@@ -1,6 +1,6 @@
 //! Messages waiting to be sent to an agent: at once, at a time, or once a limit
-//! lifts. Each is typed only into an agent that is at rest, and counts as sent only
-//! when the agent is seen to start on it.
+//! lifts. Each goes only to an agent that is at rest, and counts as sent only when the
+//! agent is seen to start on it. agy takes them in its own way, in `agy.rs`.
 use crate::quota;
 use crate::session::{Doing, Kind, Session, State};
 use crate::store::{self, App};
@@ -116,6 +116,9 @@ pub async fn work(app: Arc<App>) {
 
 /// `false`: not now, try again later.
 async fn send(app: &Arc<App>, s: &Arc<Session>, q: &Queued) -> Result<bool, String> {
+    if s.kind == Kind::Agy {
+        return crate::agy::send(app, s, q).await;
+    }
     // A CLI stopped by a limit may be showing a menu, where typed text would choose
     // something. Starting it again brings a clean prompt.
     if q.at.is_some() && s.is_live() && s.sleep().is_err() {
@@ -133,7 +136,7 @@ async fn send(app: &Arc<App>, s: &Arc<Session>, q: &Queued) -> Result<bool, Stri
         tokio::task::spawn_blocking(move || me.wake(address)).await.map_err(|e| e.to_string())??;
     }
     // Quiet for a moment, and long enough since the start to be reading its input.
-    let settled = || s.settled(if s.kind == Kind::Agy { 8 } else { 3 });
+    let settled = || s.settled(3);
     for _ in 0..120 {
         if settled() || !s.is_live() {
             break;
@@ -159,7 +162,7 @@ async fn send(app: &Arc<App>, s: &Arc<Session>, q: &Queued) -> Result<bool, Stri
         Some(x) => x.sending = true,
         None => return Ok(true),
     }
-    // agy drops what is typed while it checks its sign-in, hence the second try.
+    // A CLI may drop what is typed while it is still starting, hence the second try.
     for paste in [true, false, true] {
         if paste {
             s.put(format!("\x1b[200~{}\x1b[201~", q.text.replace('\x1b', "")).into_bytes())?;

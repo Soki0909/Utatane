@@ -305,9 +305,23 @@ pub struct New {
     /// Although another program seems to have it open.
     #[serde(default)]
     pub anyway: bool,
+    /// Although another agy is at work.
+    #[serde(default)]
+    pub beside: bool,
+    /// Its first message starts it, once no other agy is at work.
+    #[serde(skip)]
+    pub later: bool,
+}
+
+/// agy has been seen to take over what another one is doing when it starts.
+fn one_agy(app: &App, id: Option<u32>, beside: bool) -> Option<Response> {
+    (!beside && crate::agy::at_work(app, id)).then(|| err(StatusCode::LOCKED, "ほかのAntigravityが作業中です"))
 }
 
 async fn create(Ax(app): S, Json(n): Json<New>) -> Response {
+    if let Some(r) = one_agy(&app, None, n.beside).filter(|_| n.kind == Kind::Agy) {
+        return r;
+    }
     match open(&app, n).await {
         Ok(i) => Json(i).into_response(),
         Err((c, m)) => err(c, m),
@@ -356,7 +370,7 @@ pub async fn open(app: &Arc<App>, n: New) -> Result<Info, (StatusCode, String)> 
     };
     let (ring, home) = (app.ring, app.home.clone());
     let start = move || {
-        let s = Session::start(id, project, n.kind, cwd, n.conversation.map(|c| (c, n.title)), ring, home, address)?;
+        let s = Session::start(id, project, n.kind, cwd, n.conversation.map(|c| (c, n.title)), ring, home, address, n.later)?;
         s.answered_before();
         Ok::<_, String>(s)
     };
@@ -403,10 +417,14 @@ async fn event(Ax(app): S, h: HeaderMap, Json(m): Json<serde_json::Value>) -> Re
     Json(serde_json::json!({})).into_response()
 }
 
-async fn act(Ax(app): S, Path((id, what)): Path<(u32, String)>, _: Bytes) -> Response {
+async fn act(Ax(app): S, Path((id, what)): Path<(u32, String)>, b: Bytes) -> Response {
     let Some(s) = app.sessions.lock().unwrap().get(&id).cloned() else {
         return err(StatusCode::NOT_FOUND, "no such session");
     };
+    let beside = serde_json::from_slice::<serde_json::Value>(&b).is_ok_and(|b| b["beside"] == true);
+    if let Some(r) = one_agy(&app, Some(id), beside).filter(|_| what == "wake" && s.kind == Kind::Agy && !s.is_live()) {
+        return r;
+    }
     let address = match codex_address(&app, if what == "wake" { s.kind } else { Kind::Shell }).await {
         Ok(a) => a,
         Err(m) => return err(StatusCode::INTERNAL_SERVER_ERROR, m),

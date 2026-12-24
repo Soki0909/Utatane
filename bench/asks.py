@@ -19,7 +19,7 @@ ASK = {
     "codex": f"Create an empty file {NAME} here by running New-Item. If the sandbox blocks it, request escalated permission.",
     "agy": f"Run this shell command, nothing else: New-Item {NAME}",
 }
-CALM = {"claude": ("auto mode on", "accept edits on", "plan mode on", "bypass permissions on"), "agy": ("Auto mode", "Accept edits", "Plan mode")}
+CALM = {"claude": ("auto mode on", "accept edits on", "plan mode on", "bypass permissions on")}
 
 
 async def main():
@@ -56,7 +56,7 @@ async def main():
                 print("\n".join("    | " + x for x in p.screen().splitlines()[-14:]))
                 async with http.post("/api/do", json={"do": "answer", "id": p.sid, "ask": i["ask"]["n"], "allow": False}) as r:
                     ok = r.status == 204
-                after = await p.until(lambda i: i["doing"] == "idle", 60)
+                after = await p.until(lambda i: i["doing"] == "idle" and not i["hosted"], 60)
                 check(f"{n} takes the refusal", ok and after and not after["ask"] and not probe.exists())
                 print("    title:", after and after["title"])
                 await p.act("close")

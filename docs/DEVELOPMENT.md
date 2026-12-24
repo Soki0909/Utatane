@@ -35,6 +35,7 @@
     python bench/core.py [--claude]              # 動作確認（--claude は短い質問を 1 回送る）
     python bench/mcp.py                          # MCP の窓口
     python bench/trust.py                        # 未知のフォルダで「信頼するか」に勝手に答えないこと
+    python bench/agy_fake.py                     # Antigravity の失敗、途中終了、裏の作業（偽物を使う）
     pwsh bench/install.ps1                       # 反映の道具（写しで試す。元の版に戻ることも）
     node bench/ui.cjs <画像の出力先>               # 画面（作り物の会話だけを使う）
     node bench/shots.cjs                         # README の画像を撮り直す（同上）
@@ -45,6 +46,7 @@
     python bench/agents.py <フォルダ>             # 状態、休眠、再開
     python bench/lifecycle.py <フォルダ>          # クラッシュ、再起動、自動休眠
     python bench/work.py <フォルダ>               # 予約、残り枠、AI の道具
+    python bench/agy.py <フォルダ> [tools]        # Antigravity への送信（拒否だけを押す）
     python bench/asks.py <フォルダ>               # 承認の確認（拒否だけを押す）
     python bench/past.py <フォルダ>               # Utatane の外で始めた会話の一覧と再開
     python bench/look.py <フォルダ>               # 早めの再休眠と、作業中の数え方
@@ -84,4 +86,5 @@
 ## 制約
 
 - Utatane から起動した Claude では、利用者自身のステータス行の代わりに残り枠を出す（設定で戻せる。戻すと残り枠は取れない）。
+- Antigravity に送った文は、起動オプションのうち `--model`、`--effort`、`--mode`、`--agent`、`--add-dir`、`--sandbox` だけを引き継ぐ。`--mode` がなければ、確認の多い既定のモードで動く（対話画面の既定は Auto）。確認を飛ばすオプションは渡さない。
 - Antigravity から MCP の道具を使うと、Antigravity 自身の確認が出る。事前の許可は全体の許可しかなく、使わない。
