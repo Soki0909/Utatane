@@ -185,6 +185,7 @@ async fn main() {
     tokio::spawn(store::notify(app.clone(), happened));
     tokio::spawn(tools::tidy(app.clone()));
     tokio::spawn(queue::work(app.clone()));
+    tokio::spawn(codex::update(app.clone()));
     tokio::spawn(store::hibernate(app.clone(), after, low_mb));
     if !quiet {
         tray::start();

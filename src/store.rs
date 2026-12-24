@@ -17,6 +17,13 @@ pub struct Project {
     pub root: PathBuf,
     #[serde(default)]
     pub hidden: bool,
+    /// By the user, and not because a session was opened there. Older lists do not say.
+    #[serde(default = "yes")]
+    pub added: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -143,7 +150,7 @@ impl App {
         }
         let id = self.fresh_id();
         let name = dir.file_name().map_or_else(|| dir.display().to_string(), |n| n.to_string_lossy().into());
-        self.projects.lock().unwrap().push(Project { id, name, root: dir.into(), hidden: false });
+        self.projects.lock().unwrap().push(Project { id, name, root: dir.into(), hidden: false, added: false });
         id
     }
 
@@ -259,12 +266,16 @@ pub async fn run(app: &Arc<App>, c: Command) -> Result<(), String> {
             if !root.is_absolute() || !root.is_dir() {
                 return Err("フォルダが見つかりません".into());
             }
-            if app.projects.lock().unwrap().iter().any(|p| p.root == root) {
-                return Err("すでに登録されています".into());
+            let known = app.projects.lock().unwrap().iter_mut().find(|p| p.root == root).map(|p| std::mem::replace(&mut p.added, true));
+            match known {
+                Some(true) => return Err("すでに登録されています".into()),
+                Some(false) => {}
+                None => {
+                    let id = app.fresh_id();
+                    let name = root.file_name().map_or_else(|| root.display().to_string(), |n| n.to_string_lossy().into());
+                    app.projects.lock().unwrap().push(Project { id, name, root, hidden: false, added: true });
+                }
             }
-            let id = app.fresh_id();
-            let name = root.file_name().map_or_else(|| root.display().to_string(), |n| n.to_string_lossy().into());
-            app.projects.lock().unwrap().push(Project { id, name, root, hidden: false });
         }
         Command::RenameProject { id, name } => {
             let name = clean(name).ok_or("名前が空です")?;
@@ -327,7 +338,7 @@ pub fn after_limit_of(app: &App, id: u32) -> Result<u64, String> {
 
 #[test]
 fn a_folder_belongs_to_the_innermost_project() {
-    let p = |id, root: &str| Project { id, name: String::new(), root: root.into(), hidden: false };
+    let p = |id, root: &str| Project { id, name: String::new(), root: root.into(), hidden: false, added: true };
     let all = [p(1, r"C:\Users\me"), p(2, r"C:\Users\me\work\"), p(3, r"C:\Users\me\work\deep")];
     let of = |d: &str| holding(&all, Path::new(d));
     assert_eq!(of(r"c:\users\me\work\deep\er"), Some(3));

@@ -122,6 +122,7 @@ async fn call(app: &Arc<App>, me: &Arc<Session>, name: &str, a: &Value) -> Resul
                 let doing = match (i.state, i.doing) {
                     (State::Live, Doing::Working) => "working",
                     (State::Live, Doing::Waiting) => "waiting for the user",
+                    (State::Live, _) if !s.is_ready() => "starting",
                     (State::Live, _) => "at rest",
                     (State::Asleep, _) => "asleep (a message wakes it)",
                     (State::Exited, _) => "ended",

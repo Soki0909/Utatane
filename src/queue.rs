@@ -75,6 +75,8 @@ pub async fn work(app: Arc<App>) {
     let busy: Arc<std::sync::Mutex<std::collections::HashSet<u32>>> = Default::default();
     loop {
         tokio::time::sleep(Duration::from_secs(1)).await;
+        let all: Vec<_> = app.sessions.lock().unwrap().values().cloned().collect();
+        all.iter().for_each(|s| s.look_for_question());
         let now = quota::now();
         let mut first: Vec<Queued> = vec![];
         for q in app.queue.lock().unwrap().iter().filter(|q| q.failed.is_none() && q.at.is_none_or(|t| t <= now)) {
@@ -121,6 +123,14 @@ async fn send(app: &Arc<App>, s: &Arc<Session>, q: &Queued) -> Result<bool, Stri
     if q.at.is_some() && s.is_live() && s.sleep().is_err() {
         return Ok(false);
     }
+    if s.take_refusal() {
+        let why = "起動の途中で終了しました";
+        // Else the next one would start it again, and bring the same question back.
+        for x in app.queue.lock().unwrap().iter_mut().filter(|x| x.session == s.id && x.n != q.n && x.failed.is_none()) {
+            x.failed = Some(why.into());
+        }
+        return Err(why.into());
+    }
     if !s.is_live() {
         for _ in 0..50 {
             if s.stopped() {
@@ -140,8 +150,9 @@ async fn send(app: &Arc<App>, s: &Arc<Session>, q: &Queued) -> Result<bool, Stri
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
+    // It asks something first. The message waits, and goes once the user has answered.
     if s.is_live() && !s.is_ready() {
-        return Err("起動時の質問が出ています。端末で答えてから、もう一度送ってください".into());
+        return Ok(false);
     }
     if s.kind == Kind::Claude && s.asks_how_to_resume() && s.turns() == 0 {
         return Err("再開の方法を尋ねられています。端末で選んでから、もう一度送ってください".into());
