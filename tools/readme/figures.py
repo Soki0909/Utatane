@@ -334,19 +334,6 @@ def start(tier, theme):
     for i, t in enumerate(START): body, e = para(x + 38, y + 17, t, 16 if side else 15.5, c['ink'], W - x - 40, 1.6); o += [tag(x + 12, y + 12, str(i + 1)), body]; y = max(y + (ih - 40) / 3 + 8, e - 4) if side else e + 2
     return page(st, W, max(top + ih, y - 18), *o)
 
-# ---- to the one that flew first
-@fig('swemux', 'swe-mux。Utatane の手本にした、スマホでの使いやすさを突き詰めたターミナルマルチプレクサ。小さな鳥が、先を行く大きな鳥のもとへ飛んでいき、深くお辞儀をして戻る', href='https://github.com/jatoran/swe-mux')
-def swemux(tier, theme):
-    W, st = TIERS[tier], Stage(14); small = W < 600; H = 340 if small else 214; m = 20 if small else 30
-    hx, hy, hw = (W * .66, 262, 176) if small else (W * (.8 if W > 700 else .77), 124, 210 if W > 700 else 190); lx, ly, lw = (W * .2, 304, 88) if small else (W * (.57 if W > 700 else .53), 172, 96); big, s = 92 if small else 104, 44
-    o = [rect(0, 0, W, H, DAY), f'<circle cx="{n(hx + 34)}" cy="{n(hy - 48)}" r="{54 if small else 70 if W > 700 else 60}" fill="#ffe6ad"/>', st.move(cloud(lx - (60 if W != 620 else 24), ly - 74, .5 if W != 620 else .4), [(0, STILL, IO), (7, (16, 0), IO), (14, STILL, IO)]), rect(0, H - 18, W, 18, DUSK)]
-    o += [text(m, 44, 'Utatane の手本', 15, NAVY, weight=600), Word('swe-mux', 46 if small else 52, 'Black').at(m, 96, NAVY), *(text(m, 130 + i * 23, t, 15, NAVY, weight=600) for i, t in enumerate(('スマホでの使いやすさを突き詰めた、', 'ターミナルマルチプレクサ'))), arrow(W - 28, 28, 'out', NAVY)]
-    o += [rect(hx - hw / 2, hy, hw, 8, AMBER), rect(lx - lw / 2, ly, lw, 7, AMBER)]
-    lead = Bird(st, hx + 34, hy, big, 'awake', 1, body=NAVY, cut=WHITE, note=NAVY); kid = Bird(st, lx, ly, s, 'awake', -1, note=NAVY); dx, dy = hx - hw * .34 - lx, hy - ly
-    kid.wait(1.2).blink().look(14, .5).fly(dx, dy, 22, 1.2).wait(.4); t = kid.t; kid.to('r', -40, .5).wait(1).to('r', 8, .4); kid.wait(.6).blink().chirp(2).wait(1); kid.fly(-dx, -dy, 16, 1.2).face(-1).chirp(1)
-    lead.wait(.5).chirp(1).blink().at(t + .8).look(-14, .5).chirp(1).blink().at(t + 5.4).look(16, .5).blink()
-    return page(st, W, H, *o, lead, kid)
-
 # ---- to the phone: the wire is one's own, only the notice goes round by a cloud
 @fig('route', 'スマホとの接続。PC の Utatane 本体は 127.0.0.1 だけで待ち受け、スマホのブラウザとは自分の Tailscale の中の HTTPS でつながる。通知だけは暗号化して、Apple などの配信サーバーを通ってスマホに届く。鳥が電線の上をスマホのそばまで渡り、戻ってくる')
 def route(tier, theme):
@@ -457,5 +444,5 @@ if __name__ == '__main__':
                 open(os.path.join(OUT_DIR, f'{name}{"" if tier in ("wide", "one") else "-" + tier}-{theme}.svg'), 'w', encoding='utf-8', newline='\n').write(s)
     for k, v in ALT.items():
         if len(FIGS[k][1]) == 1: v['native'] = True
-    cfg = dict(assets='docs/readme', hide='docs/readme/hide.svg', textLinks=False, figures=ALT)
+    cfg = dict(assets='docs/readme', hide='docs/readme/hide.svg', textLinks=True, figures=ALT)
     open(os.path.join(ROOT, 'github-readme-svg.config.json'), 'w', encoding='utf-8', newline='\n').write(json.dumps(cfg, ensure_ascii=False, indent=2) + '\n')

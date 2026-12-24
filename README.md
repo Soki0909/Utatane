@@ -130,8 +130,6 @@ Utatane の外で始めた会話も、Codex と Antigravity のアプリで話�
 <!-- /github-readme-svg -->
 </p>
 
-費用は API 料金に当てはめた概算です。別のフォルダのエージェントに頼むときは、利用者の許可が必要です。
-
 <h3><a id="how"></a>
 <!-- github-readme-svg:h-how -->
 <picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/h-how-narrow-dark.svg"><img src="docs/readme/h-how-narrow-light.svg" width="100%" align="absbottom" alt="03 仕組み（起きている鳥、うとうとする鳥、眠る鳥）"></picture><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/h-how-compact-dark.svg"><img src="docs/readme/h-how-compact-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/h-how-mid-dark.svg"><img src="docs/readme/h-how-mid-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/h-how-dark.svg"><img src="docs/readme/h-how-light.svg" align="absbottom" alt=""></picture>
@@ -382,13 +380,7 @@ Remove-Item "$([Environment]::GetFolderPath('Programs'))\Utatane.lnk"
 
 Utatane は、自分で使うために作っている個人のアプリです。使いやすさや動作の保証、要望への対応は約束できませんが、気に入ったら自由に使い、好きに直してください。
 
-複数のエージェントの端末を並べ、同じ端末をスマホからも開く。この使い方は swe-mux から学びました。機能を考えるときの手本にした、すばらしいアプリです。作者の jatoran さんを尊敬し、感謝しています。
-
-<p>
-<!-- github-readme-svg:swemux -->
-<a href="https://github.com/jatoran/swe-mux"><picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/swemux-narrow-dark.svg"><img src="docs/readme/swemux-narrow-light.svg" width="100%" align="absbottom" alt="swe-mux。Utatane の手本にした、スマホでの使いやすさを突き詰めたターミナルマルチプレクサ。小さな鳥が、先を行く大きな鳥のもとへ飛んでいき、深くお辞儀をして戻る"></picture></a><a href="https://github.com/jatoran/swe-mux"><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/swemux-compact-dark.svg"><img src="docs/readme/swemux-compact-light.svg" width="100%" align="absbottom" alt=""></picture></a><a href="https://github.com/jatoran/swe-mux"><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/swemux-mid-dark.svg"><img src="docs/readme/swemux-mid-light.svg" width="100%" align="absbottom" alt=""></picture></a><a href="https://github.com/jatoran/swe-mux"><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/swemux-dark.svg"><img src="docs/readme/swemux-light.svg" align="absbottom" alt=""></picture></a>
-<!-- /github-readme-svg -->
-</p>
+本アプリは、[swe-mux](https://github.com/jatoran/swe-mux) を参考にさせていただきました。
 
 <h3><a id="develop"></a>
 <!-- github-readme-svg:h-develop -->
