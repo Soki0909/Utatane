@@ -49,7 +49,7 @@ delete env.CODEX_HOME
   let browser
   try {
     browser = await chromium.launch({ channel: 'msedge' })
-    const errors = [], watch = p => { p.on('pageerror', e => errors.push(String(e))); p.on('console', m => m.type() === 'error' && !/409|410/.test(m.text()) && errors.push(m.text())) }
+    const errors = [], watch = p => { p.on('pageerror', e => errors.push(String(e))); p.on('console', m => m.type() === 'error' && !/409|410|423/.test(m.text()) && errors.push(m.text())) }
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 760 } }), g = await ctx.newPage()
     watch(g)
     const api = (p, body) => g.evaluate(([p, b]) => fetch('/api' + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }).then(async r => [r.status, await r.text()]), [p, body])
@@ -95,6 +95,17 @@ delete env.CODEX_HOME
     const corner = (await g.innerText('#corner')).replace(/\s+/g, ' ')
     check('the corner shows limits, sessions, CPU and memory', /60% 1時間 14% 3日 \d+%.* \d+%.* 2 \d+% \d+ MB/.test(corner), corner)
     await g.screenshot({ path: path.join(out, 'corner.png') })
+    // One agy starting beside another at its work: only once the user says so.
+    const begun = []; await g.route('**/api/s', r => { if (r.request().method() !== 'POST') return r.fallback(); begun.push(r.request().postDataJSON()); return r.fulfill(begun.length === 1 ? { status: 423, body: 'ほかのAntigravityが作業中です' } : { status: 409, body: 'ここまで' }) })
+    await g.click('[aria-label="alphaで新しく始める"]'); await g.click('dialog button:has-text("Antigravity")'); await g.waitForSelector('dialog[open] .danger')
+    const asked = await g.innerText('dialog[open]'); await g.screenshot({ path: path.join(out, 'beside.png') }); await g.click('dialog[open] .danger'); await g.waitForTimeout(400)
+    check('starting beside one at work asks first', asked.includes('作業中') && begun.length === 2 && !begun[0].beside && begun[1].beside === true, JSON.stringify(begun)); await g.unroute('**/api/s')
+    // While a message is worked on without a screen, a draft waits its turn.
+    const apart = await browser.newContext({ viewport: { width: 390, height: 760 } }), h = await apart.newPage(), put_ = []; watch(h)
+    await h.routeWebSocket(/\/live$/, w => { w.connectToServer().onMessage(m => { const j = JSON.parse(m); for (const s of j.sessions) if (s.title === 'ママレードの話') Object.assign(s, { state: 'live', hosted: true, doing: 'working', answered: 9e9 }); w.send(JSON.stringify(j)) }) })
+    await h.route('**/api/do', r => { put_.push(r.request().postDataJSON()); return r.fulfill({ status: 204 }) })
+    await h.goto(link); await h.waitForTimeout(1500); await h.fill('#text', '次の指示'); await h.click('#send button:not([type=button])'); await h.waitForTimeout(300)
+    check('a draft for one without a screen is queued', put_.length === 1 && put_[0].do === 'queue' && put_[0].text === '次の指示' && await h.inputValue('#text') === '', JSON.stringify(put_)); await apart.close()
     await g.evaluate(async () => { const s = (await (await fetch('/api/s')).json()).find(s => s.title === 'ママレードの話'); await fetch(`/api/s/${s.id}/close`, { method: 'POST' }) })
     const past = () => g.locator('.was .row span').allTextContents().then(a => a.sort())
     const titled = t => g.waitForFunction(t => [...document.querySelectorAll('.was .row span')].some(x => x.textContent === t), t, { timeout: 5000 }).then(() => true, () => false)

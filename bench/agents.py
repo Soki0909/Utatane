@@ -21,7 +21,8 @@ from core import check, mem
 ROOT = Path(__file__).resolve().parent.parent
 PORT = 18813
 BASE = f"http://127.0.0.1:{PORT}"
-CLEAR = {"claude": "/clear", "codex": "/new", "agy": "/new"}
+CLEAR = {"claude": "/clear", "codex": "/new"}
+KINDS = ("claude", "codex", "agy")
 
 
 class Pane:
@@ -59,14 +60,21 @@ class Pane:
         return None
 
     async def say(self, text):
+        # Only a person types into agy's screen. Ours go the way the core sends them.
+        if self.name == "agy":
+            async with self.http.post("/api/do", json={"do": "queue", "id": self.sid, "text": text}) as r:
+                assert r.status == 204, await r.text()
+            return
         await self.ws.send_bytes(text.encode())
         await asyncio.sleep(1.5)
         await self.ws.send_bytes(b"\r")
 
     async def turn(self, text):
         await self.say(text)
-        busy = await self.until(lambda i: i["doing"] == "working", 20)
-        done = await self.until(lambda i: i["doing"] == "idle", 90)
+        busy = await self.until(lambda i: i["doing"] == "working", 60 if self.name == "agy" else 20)
+        done = await self.until(lambda i: i["doing"] == "idle" and not i["hosted"], 90)
+        if self.name == "agy":  # its screen opens again
+            await asyncio.sleep(8)
         return bool(busy and done)
 
     async def act(self, what):
@@ -112,6 +120,8 @@ async def agent(http, core, name, cwd):
     await p.turn("Which word did I ask you to remember? Reply with only that word reversed.")
     await asyncio.sleep(2)
     check(f"{name} remembers after waking", s == 204 and "TOCIRPA" in p.screen(), t or ("" if "TOCIRPA" in p.screen() else p.screen()))
+    if name not in CLEAR:
+        return p
     await p.say(CLEAR[name])
     await asyncio.sleep(6)
     ok = await p.turn("Remember the word QUINCE. Without tools reply only: ok")
@@ -131,7 +141,7 @@ async def agent(http, core, name, cwd):
 
 
 async def main():
-    cwd, names = sys.argv[1], sys.argv[2:] or list(CLEAR)
+    cwd, names = sys.argv[1], sys.argv[2:] or list(KINDS)
     proc = subprocess.Popen([ROOT / "target/release/utatane.exe", "--tray", "0", "--port", str(PORT), "--data", tempfile.mkdtemp()], stdout=subprocess.PIPE, text=True)
     core = psutil.Process(proc.pid)
     try:

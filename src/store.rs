@@ -38,6 +38,8 @@ pub struct Kept {
     pub quota: HashMap<Kind, Quota>,
     pub shares: Vec<Share>,
     pub marks: Marks,
+    /// Where agy may be started without a screen.
+    pub trusted: BTreeSet<PathBuf>,
 }
 
 /// What the user did to conversations that are not open. Their files stay as they are.
@@ -95,7 +97,7 @@ pub struct App {
     pub marks: Mutex<Marks>,
     pub queue: Mutex<Vec<Queued>>,
     pub quota: Mutex<HashMap<Kind, Quota>>,
-    /// Held while the question is out.
+    /// Held while agy starts to answer something of ours, so that only one does.
     pub asking_agy: tokio::sync::Mutex<()>,
     pub desk: Desk,
     /// When a CLI was last asked for its limits without being told to.
@@ -140,7 +142,7 @@ impl App {
         let next = *self.next.lock().unwrap();
         let closed = self.closed.lock().unwrap().clone();
         let shares = self.desk.shares.lock().unwrap().clone();
-        Kept { next, projects, sessions, closed, shares, marks: self.marks.lock().unwrap().clone(), queue: self.queue.lock().unwrap().clone(), quota: self.quota.lock().unwrap().clone() }
+        Kept { next, projects, sessions, closed, shares, trusted: self.home.trusted.lock().unwrap().clone(), marks: self.marks.lock().unwrap().clone(), queue: self.queue.lock().unwrap().clone(), quota: self.quota.lock().unwrap().clone() }
     }
 
     /// The Project holding this folder, or a new one.

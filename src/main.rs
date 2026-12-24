@@ -5,6 +5,7 @@
 #[cfg(not(windows))]
 compile_error!("utatane is a Windows program: process-tree ownership uses Job Objects");
 
+mod agy;
 mod codex;
 mod https;
 mod keep;
@@ -112,7 +113,7 @@ async fn main() {
     let mcp_token = std::env::var("UTATANE_MCP_TOKEN").ok().filter(|t| t.len() >= 32).unwrap_or_else(|| hex(&random::<24>()));
     let (events, happened) = tokio::sync::mpsc::unbounded_channel();
     let push = push::Push::open(data.join("push.json")).expect("push");
-    let home = Home { url: format!("http://127.0.0.1:{port}"), data: data.clone(), mcp_token: mcp_token.clone(), servers: door.names().cloned().collect(), changed: tokio::sync::watch::channel(0).0, events, options: Default::default() };
+    let home = Home { url: format!("http://127.0.0.1:{port}"), data: data.clone(), mcp_token: mcp_token.clone(), servers: door.names().cloned().collect(), changed: tokio::sync::watch::channel(0).0, events, options: Default::default(), trusted: Default::default() };
     std::fs::create_dir_all(&data).expect("data folder");
     LOG.set(data.join("log.txt")).ok();
     std::panic::set_hook(Box::new(|p| log(&format!("panic: {p}"))));
@@ -130,6 +131,7 @@ async fn main() {
     };
     home.prepare().expect("data folder");
     let kept = store::load(&data);
+    *home.trusted.lock().unwrap() = kept.trusted;
     let sessions = kept.sessions.into_iter().map(|v| (v.id, session::Session::asleep(v, ring, home.clone()))).collect::<std::collections::BTreeMap<_, _>>();
     let l = tokio::net::TcpListener::bind(("127.0.0.1", port)).await.expect("port in use");
     let app = Arc::new(store::App {
