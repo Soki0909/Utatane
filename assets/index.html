@@ -18,7 +18,7 @@ input,textarea{width:100%;padding:8px 10px;border:1px solid var(--line);border-r
 #side header,#bar{display:flex;align-items:center;gap:4px;padding:4px 8px;flex:none;min-height:44px}
 .icon{width:18px;height:18px;flex:none;display:block;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}[href="#i-more"]{stroke-width:3}
 .ib{display:grid;place-items:center;min-width:32px;padding:0;color:var(--dim)}.ib:hover{color:var(--text)}.go.ib{color:#fff}
-.k-claude{color:#dd9678}.k-codex{color:#d5d9e0}.k-agy{color:var(--blue)}.k-shell{color:var(--dim)}
+.k-claude{color:#7fc8cc}.k-codex{color:#dda0c4}.k-agy{color:#c2c58a}symbol text{font-size:17px;font-weight:700;text-anchor:middle;fill:currentColor;stroke:none}.k-shell{color:var(--dim)}
 #find{flex:1;min-width:0;display:flex;align-items:center;position:relative;color:var(--dim)}#find .icon{position:absolute;left:8px;width:16px;height:16px;pointer-events:none}#find input{height:32px;padding:0 6px 0 30px;color:var(--text)}
 #open{flex:none;max-height:152px;overflow-y:auto;padding:0 6px 6px;border-bottom:1px solid var(--line);overscroll-behavior:contain}#open[hidden]{display:none}.due{display:grid;color:var(--blue)}.bad.due,#queued.bad{color:var(--amber)}#queued{display:flex;align-items:center;gap:4px;padding:0 6px;color:var(--blue);font-size:12px}#queued[hidden]{display:none}.phone .xterm{touch-action:none}
 .rest{color:var(--dim)}.term>.none+.say{max-width:760px;margin:0 auto;padding:0 16px 24px}.term:has(>.say){overflow:auto}
@@ -133,9 +133,10 @@ details{color:var(--dim)}details div{overflow-wrap:anywhere;padding:2px 0 2px 14
 <symbol id=i-run viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></symbol>
 <symbol id=i-cpu viewBox="0 0 24 24"><path d="M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/></symbol>
 <symbol id=i-ram viewBox="0 0 24 24"><path d="M2 7h20v9H2zM6 10v3M10 10v3M14 10v3M18 10v3M5 16v3M12 16v3M19 16v3"/></symbol>
-<symbol id=i-claude viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"/></symbol>
-<symbol id=i-codex viewBox="0 0 24 24"><path d="M12 2.5l8.2 4.75v9.5L12 21.5l-8.2-4.75v-9.5zM8.5 9.5 11 12l-2.5 2.5M13 14.5h3"/></symbol>
-<symbol id=i-agy viewBox="0 0 24 24"><path d="M3 20C8 18 8 4 12 4s4 14 9 16M8.5 14c2-2 5-2 7 0"/></symbol>
+<!-- Plain letters, in colours of our own: nothing that looks like a mark of the three makers. -->
+<symbol id=i-claude viewBox="0 0 24 24"><text x=12 y=18>Cl</text></symbol>
+<symbol id=i-codex viewBox="0 0 24 24"><text x=12 y=18>Cx</text></symbol>
+<symbol id=i-agy viewBox="0 0 24 24"><text x=12 y=18>Ag</text></symbol>
 <symbol id=i-shell viewBox="0 0 24 24"><path d="M3 5h18v14H3zM7 9.5 9.5 12 7 14.5M12 14.5h4"/></symbol></svg>
 <aside id=side><header><label id=find><svg class=icon aria-hidden=true><use href="#i-find"/></svg><input type=search aria-label="会話を探す"></label><button id=setup class=ib title="設定" aria-label="設定"><svg class=icon aria-hidden=true><use href="#i-set"/></svg></button><button id=add class=ib title="Projectを追加" aria-label="Projectを追加"><svg class=icon aria-hidden=true><use href="#i-add"/></svg></button></header><div id=open role=group aria-label="開いているセッション"></div><div id=list></div><button id=corner aria-label="残り枠とPCの状態。押すと詳しく表示"><span id=left></span><span id=pc></span></button></aside>
 <div id=main>
