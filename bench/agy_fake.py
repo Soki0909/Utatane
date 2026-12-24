@@ -72,15 +72,15 @@ for l in sys.stdin:
 
 async def main():
     tmp = Path(tempfile.mkdtemp())
-    known, new, no, bin, data = (tmp / n for n in ("known", "new", "no", "bin", "data"))
-    for d in (known, new, no, bin, data):
+    known, new, no, late, bin, data = (tmp / n for n in ("known", "new", "no", "late", "bin", "data"))
+    for d in (known, new, no, late, bin, data):
         d.mkdir()
     (known / "yes").touch()
     (tmp / "fake.py").write_text(FAKE)
     (tmp / "f.rs").write_text(FORWARD.replace("PYTHON", json.dumps(sys.executable)).replace("FAKE", json.dumps(str(tmp / "fake.py"))))
     subprocess.run(["rustc", "-o", bin / "agy.exe", tmp / "f.rs"], check=True)
     session = lambda i, d: {"id": i, "project": 1, "kind": "agy", "cwd": str(d), "title": "t", "conversation": UID[:-1] + str(i), "spoken": True}
-    (data / "sessions.json").write_text(json.dumps({"next": 10, "projects": [{"id": 1, "name": "p", "root": str(tmp)}], "sessions": [session(2, known), session(3, new), session(4, known), session(5, no)], "trusted": [str(known)]}))
+    (data / "sessions.json").write_text(json.dumps({"next": 10, "projects": [{"id": 1, "name": "p", "root": str(tmp)}], "sessions": [session(2, known), session(3, new), session(4, known), session(5, no), session(6, late)], "trusted": [str(known)]}))
     env = os.environ | {"PATH": f"{bin};{os.environ['PATH']}"}
     core = subprocess.Popen([ROOT / "target/release/utatane.exe", "--tray", "0", "--port", str(PORT), "--data", data], stdout=subprocess.PIPE, text=True, env=env)
     try:
@@ -205,6 +205,23 @@ async def main():
             check("a no fails them all", await until(lambda: len(waits(5)) == 2 and all(q["failed"] for q in waits(5))), waits(5))
             await asyncio.sleep(12)
             check("and does not bring the question back", heard(no) == "screen\n" and of(5)["state"] == "exited", heard(no))
+
+            async def refuse(i):
+                async with h.post(f"/api/s/{i}/wake", json={}) as r:
+                    assert r.status < 300, await r.text()
+                await until(lambda: of(i)["ask"])
+                await keys(i, b"2\r")
+                return await until(lambda: of(i)["state"] == "exited")
+
+            # Sent at once, so while its process may still be on its way out.
+            check("it ends at a no with nothing waiting", await refuse(6))
+            await say("later", 6)
+            check("a message from after that asks again and waits", await until(lambda: of(6)["ask"]) and not waits(6)[0]["failed"], waits(6))
+            await keys(6, b"1\r")
+            check("and goes once it is answered", await until(lambda: '"later"' in heard(late)) and heard(late).count('"later"') == 1, heard(late))
+            await refuse(5)
+            await do(do="retry", n=waits(5)[0]["n"])
+            check("so does one that is tried again", await until(lambda: of(5)["ask"]) and not waits(5)[0]["failed"], waits(5))
             task.cancel()
     finally:
         core.kill()

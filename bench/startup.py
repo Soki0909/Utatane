@@ -131,7 +131,17 @@ async def main():
             q = await queue()
             check("a no fails the messages and is not asked again", len(q) == 2 and all(x["failed"] for x in q) and sum(x["cwd"] == str(tmp / "b") for x in log("screen")) == 1, q)
             check("Codex was told nothing about trust or updates", not any("projects=" in s or "check_for_update" in s for x in log("start") for s in x["args"]))
-            for s in (a, b):
+            c = await start(tmp / "b")
+            await until(lambda: asked(c), 30)
+            await type_(c, b"2\r")
+            async def ended():
+                return (await info(c))["state"] == "exited"
+            check("it ends at a no, with nothing waiting", await until(ended, 20))
+            await do(do="queue", id=c, text="LATER")
+            again = await until(lambda: asked(c), 30)
+            q = [x for x in await queue() if x["session"] == c]
+            check("a message from after that no starts it again, and waits at the question", again and len(q) == 1 and not q[0]["failed"], q)
+            for s in (a, b, c):
                 await h.post(f"/api/s/{s}/close")
 
             print("with consent")

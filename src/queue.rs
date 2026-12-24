@@ -44,16 +44,29 @@ pub fn add(app: &App, session: u32, text: &str, at: Option<u64>, by: Option<Stri
     if q.len() >= 200 {
         return Err("待っている文が多すぎます".into());
     }
+    forget_refusal(&q, &s);
     q.push(Queued { n, session, text: text.into(), at, by, failed: None, sending: false });
     drop(q);
     app.home.touch();
     Ok(n)
 }
 
-pub fn retry(app: &App, n: u32) {
-    if let Some(q) = app.queue.lock().unwrap().iter_mut().find(|q| q.n == n) {
-        (q.failed, q.at) = (None, None);
+/// A no fails what waits then, and not what the user sends after it.
+fn forget_refusal(q: &[Queued], s: &Session) {
+    if !q.iter().any(|q| q.session == s.id && q.failed.is_none()) {
+        s.take_refusal();
     }
+}
+
+pub fn retry(app: &App, n: u32) {
+    let mut all = app.queue.lock().unwrap();
+    if let Some(i) = all.iter().position(|q| q.n == n) {
+        if let Some(s) = app.session(all[i].session) {
+            forget_refusal(&all, &s);
+        }
+        (all[i].failed, all[i].at) = (None, None);
+    }
+    drop(all);
     app.home.touch();
 }
 

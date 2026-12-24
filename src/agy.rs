@@ -29,6 +29,9 @@ pub async fn send(app: &Arc<App>, s: &Arc<Session>, q: &Queued) -> Result<bool, 
     // its screen comes first, and the message waits there for the user's answer.
     if !s.is_trusted() {
         if !s.is_live() {
+            if !s.stopped() {
+                return Ok(false);
+            }
             let me = s.clone();
             tokio::task::spawn_blocking(move || me.wake(None)).await.map_err(|e| e.to_string())??;
         }
