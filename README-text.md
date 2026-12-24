@@ -2,7 +2,7 @@
 
 <img src="assets/icon.svg" width="112" alt="カーソルの上で眠る鳥">
 
-# Utatane（うたた寝）
+# Utatane
 
 **待っているエージェントは、うたた寝させておく。**
 

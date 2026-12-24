@@ -49,24 +49,24 @@ def skyline(theme, W, base, blocks):
 CITY = [(0, 92, 96), (98, 70, 168), (176, 104, 70), (290, 60, 142), (358, 110, 92), (478, 74, 176), (560, 96, 60), (664, 66, 58), (738, 100, 84)]
 CITY_S = [(0, 48, 70), (54, 40, 112), (100, 56, 58), (162, 44, 92), (212, 50, 64), (268, 56, 104)]
 
-@fig('title', 'Utatane（うたた寝）。待っているエージェントは、うたた寝させておく。題字の上で鳥たちが眠り、1 羽だけが起きて働いている')
+@fig('title', 'Utatane。待っているエージェントは、うたた寝させておく。題字の上で鳥たちが眠り、1 羽だけが起きて働いている')
 def title(tier, theme):
     W, c, st, small = TIERS[tier], THEME[theme], Stage(17), tier in ('narrow', 'compact'); q = W / (324 if small else 838); drift = lambda d: [(0, STILL, IO), (8.5, (d, 0), IO), (17, STILL, IO)]
     if small:
-        H, size, x0, base, bw = 348 * q, 71 * q, 20 * q, 236 * q, 36 * q; city, floor, orb, name, clouds = CITY_S, 250, (236, 84, 52), (20, 46, 25), [(18, 100, .6)]
+        H, size, x0, base, bw = 348 * q, 67 * q, 20 * q, 236 * q, 36 * q; city, floor, orb, clouds = CITY_S, 250, (236, 84, 52), [(18, 100, .6)]
         dots = [(40, 96), (92, 74), (130, 112), (290, 40)]; big, perch = (226, 134, 124), (164, 134, 124, 13); tag, ts, ty, tl = ['待っているエージェントは、', 'うたた寝させておく。'], 21 * q, 286 * q, 31 * q
     else:
-        H, size, x0, base, bw = 404 * q, 146 * q, 30 * q, 290 * q, 70 * q; city, floor, orb, name, clouds = CITY, 312, (716, 154, 92), (38, 74, 38), [(330, 80, 1), (556, 52, .55)]
+        H, size, x0, base, bw = 404 * q, 142 * q, 30 * q, 290 * q, 70 * q; city, floor, orb, clouds = CITY, 312, (716, 154, 92), [(330, 80, 1), (556, 52, .55)]
         dots = [(214, 56), (300, 92), (398, 44), (470, 100), (548, 58), (606, 118), (806, 60)]; big, perch = (730, 280, 164), (652, 280, 156, 20); tag, ts, ty, tl = ['待っているエージェントは、うたた寝させておく。'], 27 * q, 367 * q, 0
     s = lambda t: [v * q for v in t]; o = [rect(0, 0, W, H, c['sky'])]
     o += [st.move(cloud(*s(v)), drift(24 * q / (i + 1))) for i, v in enumerate(clouds)] if theme == 'light' else [stars(map(s, dots))]
-    cx, cy, r = s(orb); o += [f'<circle cx="{n(cx)}" cy="{n(cy)}" r="{n(r)}" fill="{c["orb"]}"/>', skyline(theme, W, floor * q, map(s, city)), Word('Utatane', name[2] * q).at(name[0] * q, name[1] * q, c['on'])]
-    w = Word('うたた寝', size, 'Black')
-    def spot(i, dx): a = size * (i + dx); return x0 + a, base + w.top(a - bw * .16, a + bw * .16)
-    p, z = size * .088, size * .047; hx, hy = x0 + size * .02, base - size * .78                    # the neighbour's windows, behind its letter
-    lit = ''.join(f'M{n(hx + i * p)} {n(hy + j * p)}h{n(z)}v{n(z)}h-{n(z)}z' for i in range(11) for j in range(9))
+    cx, cy, r = s(orb); o += [f'<circle cx="{n(cx)}" cy="{n(cy)}" r="{n(r)}" fill="{c["orb"]}"/>', skyline(theme, W, floor * q, map(s, city))]
+    w = Word('Utatane', size, 'Black')
+    def spot(em): a = size * em; return x0 + a, base + w.top(a - bw * .16, a + bw * .16)
+    p, z = size * .088, size * .047; hx, hy = x0 + size * .02, base - size * .7                    # the neighbour's windows, behind its letter
+    lit = ''.join(f'M{n(hx + i * p)} {n(hy + j * p)}h{n(z)}v{n(z)}h-{n(z)}z' for i in range(8) for j in range(8))
     o += [st.fade(f'<path d="{lit}" fill="{AMBER if theme == "dark" else EGG}"/>', [(0, 0, 0), (4.7, .6, .3), (14.6, 0, 1)]), w.at(x0, base, c['title'])]
-    a, b, d, mid = spot(0, .5), spot(2, .36), spot(3, .5), spot(1, .36); hop = mid[0] - b[0], mid[1] - b[1]; up = 34 * q
+    a, b, d, mid = spot(.17), spot(2.06), spot(3.38), spot(.9); hop = mid[0] - b[0], mid[1] - b[1]; up = 34 * q
     worker = Bird(st, *b, bw, 'awake'); worker.wait(.8).peck(2).look().fly(*hop, up, .9).chirp(3).at(6.8).blink().wait(.5).fly(-hop[0], -hop[1], up, .9).face(1).wait(.4).peck(3).look(-18, .7).blink().wait(.5).peck(2)
     other = Bird(st, *a, bw); other.at(4.6).wake().face(-1).chirp(1).wait(.4).blink().at(7.2).face(1).peck(2).hop(0, 0, 14 * q).wait(.3).doze(2).sleep()
     third = Bird(st, *d, bw, slow=2.4); third.at(9.2).peek(.8)
