@@ -2,6 +2,8 @@
 
 利用者向けの説明は `README.md`、設計の理由は `docs/DESIGN.md`、残りの作業は `docs/PLAN.md`。
 
+`AGENTS.local.md`（Git の対象外）があれば、始める前に読む。Worktree にはないので、本体のフォルダのものを読む。
+
 ## 守ること
 
 - **会話を消さない。** 会話は利用者の活動の記録。各 CLI の会話ファイルも `conversations/` の控えも、消す処理を作らない。

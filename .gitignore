@@ -1,2 +1,4 @@
 target/
 __pycache__/
+# Notes for one checkout, not for the public
+*.local.md
