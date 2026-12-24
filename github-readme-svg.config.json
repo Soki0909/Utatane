@@ -1,0 +1,220 @@
+{
+  "assets": "docs/readme",
+  "hide": "docs/readme/hide.svg",
+  "textLinks": false,
+  "figures": {
+    "title": {
+      "alt": "Utatane（うたた寝）。待っているエージェントは、うたた寝させておく。題字の上で鳥たちが眠り、1 羽だけが起きて働いている"
+    },
+    "h-background": {
+      "alt": "01 背景（開いたままの鳥が並ぶ電線に、もう 1 羽が止まって線がたわむ）"
+    },
+    "h-how": {
+      "alt": "02 うたた寝の仕組み（起きている鳥、うとうとする鳥、眠る鳥）"
+    },
+    "h-features": {
+      "alt": "03 特長（鳥が止まり木から止まり木へ飛ぶ）"
+    },
+    "h-promises": {
+      "alt": "04 大切にしたこと（鳥が巣の卵を確かめ、また温める）"
+    },
+    "h-quickstart": {
+      "alt": "05 クイックスタート（鳥が助走をつけて台に跳び乗る）"
+    },
+    "h-update": {
+      "alt": "06 更新・アンインストール（鳥が古いブロックを押し出し、新しいブロックに乗る）"
+    },
+    "h-limits": {
+      "alt": "07 制約（鳥が止まり木の端から下をのぞき、引き返す）"
+    },
+    "h-about": {
+      "alt": "08 このアプリについて（鳥がキーボードをつつく）"
+    },
+    "h-develop": {
+      "alt": "09 開発・ライセンス（鳥が積んだブロックを登り、滑空して降りる）"
+    },
+    "toc-01": {
+      "alt": "01 背景",
+      "width": "49%",
+      "href": "#background"
+    },
+    "toc-02": {
+      "alt": "02 うたた寝の仕組み",
+      "width": "49%",
+      "href": "#how"
+    },
+    "toc-03": {
+      "alt": "03 特長",
+      "width": "49%",
+      "href": "#features"
+    },
+    "toc-04": {
+      "alt": "04 大切にしたこと",
+      "width": "49%",
+      "href": "#promises"
+    },
+    "toc-05": {
+      "alt": "05 クイックスタート",
+      "width": "49%",
+      "href": "#quickstart"
+    },
+    "toc-06": {
+      "alt": "06 更新・アンインストール",
+      "width": "49%",
+      "href": "#update"
+    },
+    "toc-07": {
+      "alt": "07 制約",
+      "width": "49%",
+      "href": "#limits"
+    },
+    "toc-08": {
+      "alt": "08 このアプリについて",
+      "width": "49%",
+      "href": "#about"
+    },
+    "toc-09": {
+      "alt": "09 開発・ライセンス",
+      "width": "49%",
+      "href": "#develop"
+    },
+    "toc-10": {
+      "alt": "文字だけの README",
+      "width": "49%",
+      "href": "README-text.md"
+    },
+    "b-go": {
+      "alt": "使ってみる",
+      "href": "#quickstart",
+      "native": true
+    },
+    "b-tailscale": {
+      "alt": "Tailscale",
+      "href": "https://tailscale.com/",
+      "native": true
+    },
+    "b-budget": {
+      "alt": "重さの上限と記録",
+      "href": "docs/BUDGET.md",
+      "native": true
+    },
+    "b-rust": {
+      "alt": "Rust",
+      "href": "https://rustup.rs/",
+      "native": true
+    },
+    "b-pwsh": {
+      "alt": "PowerShell 7",
+      "href": "https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-windows",
+      "native": true
+    },
+    "b-swemux": {
+      "alt": "swe-mux",
+      "href": "https://github.com/jatoran/swe-mux",
+      "native": true
+    },
+    "b-design": {
+      "alt": "設計とその理由",
+      "href": "docs/DESIGN.md",
+      "native": true
+    },
+    "b-dev": {
+      "alt": "開発とテスト",
+      "href": "docs/DEVELOPMENT.md",
+      "native": true
+    },
+    "b-license": {
+      "alt": "Apache-2.0",
+      "href": "LICENSE",
+      "native": true
+    },
+    "b-third": {
+      "alt": "ほかの同梱物",
+      "href": "THIRD-PARTY.md",
+      "native": true
+    },
+    "b-xterm": {
+      "alt": "xterm.js",
+      "href": "https://github.com/xtermjs/xterm.js",
+      "native": true
+    },
+    "b-xtermlic": {
+      "alt": "xterm.js の MIT",
+      "href": "assets/LICENSE.xterm",
+      "native": true
+    },
+    "s-away": {
+      "alt": "席を離れても、続きができる",
+      "native": true
+    },
+    "s-keep": {
+      "alt": "古い会話も残る",
+      "native": true
+    },
+    "s-light": {
+      "alt": "本体も軽い",
+      "native": true
+    },
+    "s-more": {
+      "alt": "ほかにできること",
+      "native": true
+    },
+    "s-needs": {
+      "alt": "必要なもの",
+      "native": true
+    },
+    "s-update": {
+      "alt": "更新",
+      "native": true
+    },
+    "s-remove": {
+      "alt": "アンインストール",
+      "native": true
+    },
+    "roof": {
+      "alt": "画面の上を、起きている鳥が眠っている鳥のそばまで忍び足で歩き、戻っていく"
+    },
+    "memory": {
+      "alt": "Claude の会話 1 つのメモリ（Utatane を含む）。起きているとき 229 MB、眠っているとき 3.3 MB。窓 1 つが 1 MB のビルで、起きているときは 229 の窓が灯り、眠っているときは 3.3 だけ残る。30 分使わないと眠り、話しかけると 4〜5 秒で起きる"
+    },
+    "steps": {
+      "alt": "1. 眠る: 誰も見ていない会話が 30 分使われないと、プロセスを終了する。空きメモリが少ないときは、長く放っている会話から早めに眠らせる。2. 眠ったまま読める: 会話は一覧に残り、開くと最後の回答が出る。読むだけなら起こさない。3. 起きる: 「再開」を押すか文を送ると、4〜5 秒ほどで続きから始まる"
+    },
+    "keep": {
+      "alt": "1 か所で見つかる: Claude Code、Codex、Antigravity の会話を、フォルダごとに新しい順で並べる。Utatane の外で始めた会話も、Codex と Antigravity のアプリで話した会話も出る。中身まで探せる: 全文検索は 2.2 GB の会話で約 4 秒だった。索引は作らない"
+    },
+    "more": {
+      "alt": "並べる: 別々のフォルダの会話を、画面を分けて並べる。残りを見る: 5 時間と週の残り枠、API 料金に当てはめた費用の概算を見る。横に開く: Git の変更、ファイル、メモを会話の横に開く。任せる: エージェントが別のエージェントに仕事を頼む（ほかのフォルダの相手には、利用者の許可が必要）。分け合う: MCP サーバーを 3 つの CLI で共有し、使うときだけ起動する"
+    },
+    "away": {
+      "alt": "確認に答える: コマンドを実行してよいかの確認が届いたら、その場で許可か拒否を選べる。次を頼んでおく: 作業中の相手にも次の指示を予約でき、画像も送れる。制限が解けたら続ける: 利用制限に達したら、解除後に続きを送るよう予約でき、眠っている会話も時刻になれば起こして送る。できたものを見る: PC で動かしている開発中のページをスマホで開ける。あわせて、スマホの実際の画面。コマンドを実行してよいかの確認と、拒否・許可のボタンが出ている"
+    },
+    "link": {
+      "alt": "CLI が消しても残る: Claude Code は標準の設定では 30 日を過ぎた会話を消す。Utatane は会話ファイルにもう 1 つの名前（ハードリンク）を付けるので、元が消えても残り、容量も増えない。2 本のひもで吊った卵の、CLI 側のひもが切れても、Utatane 側のひもで残っている"
+    },
+    "light": {
+      "alt": "すべての会話が眠っているとき、本体のメモリは約 4 MB、CPU の使用はほぼ 0。1 つのプロセスで動く: Rust で書いた本体が端末、通信、画面の配信を受け持つ。ウィンドウを閉じても働く: 閉じるとその分のメモリも空き、通知は届き続ける。重くしない: 機能を足すたびに測り、上限と記録を残す。雲の上で鳥が眠っている"
+    },
+    "promises": {
+      "alt": "勝手に答えない: コマンドの確認にも「このフォルダを信頼するか」という質問にも、Utatane が代わりに答えることはない。会話を消さない: 会話を消す機能がなく、アーカイブは一覧から隠すだけ。認証情報を読まない: ログインは各 CLI に任せ、残り枠も CLI が知らせる値だけを使う。外に開かない: 待ち受けは 127.0.0.1 だけで、スマホからは自分の Tailscale アカウントで確かめてから入れる"
+    },
+    "needs": {
+      "alt": "必要なもの。Windows 11。Rust の安定版と、Visual Studio の C++ ビルドツール、Windows SDK（Rust のインストール時に案内される）。PowerShell 7。Claude Code、Codex、Antigravity の CLI のうち、使うもの（先にログインしておく）"
+    },
+    "step-1": {
+      "alt": "1. インストールする（鳥が番号のブロックをつついている）"
+    },
+    "step-2": {
+      "alt": "2. エージェントを起動する（眠っていた鳥が起きる）"
+    },
+    "step-3": {
+      "alt": "3. スマホから使う（鳥が番号のブロックから外へ飛び、戻ってくる）"
+    },
+    "limits": {
+      "alt": "Utatane を終了すると、作業中のエージェントも止まる。会話は残り、次に開いたときに再開できる。iPhone での通知、スマホからの「許可」、実際に利用制限に達したあとの自動再開、何時間も続けた長い会話の再開は、まだ十分に確かめていない。各 CLI の更新で、動かなくなることがある。費用は公開単価からの概算で、定額契約の請求額ではない"
+    },
+    "closing": {
+      "alt": "おやすみ。鳥たちが順に眠り、街の明かりが消えていく"
+    }
+  }
+}
