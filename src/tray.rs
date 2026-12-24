@@ -19,6 +19,8 @@ struct Note {
 struct Tray {
     window: isize,
     notes: mpsc::Sender<Note>,
+    data: std::path::PathBuf,
+    port: u16,
 }
 
 static TRAY: OnceLock<Tray> = OnceLock::new();
@@ -63,9 +65,10 @@ fn add(window: HWND) {
 }
 
 /// Shows the window, starting it if there is none. `id` is the session to show.
-pub fn open(id: u32) {
+fn open(id: u32) {
+    let Some(tray) = TRAY.get() else { return };
     let Some(exe) = std::env::current_exe().ok().map(|e| e.with_file_name("utatane-window.exe")) else { return };
-    if let Err(e) = std::process::Command::new(exe).arg(id.to_string()).spawn() {
+    if let Err(e) = std::process::Command::new(exe).arg(id.to_string()).env("UTATANE_DATA", &tray.data).env("UTATANE_PORT", tray.port.to_string()).spawn() {
         crate::log(&format!("window: {e}"));
     }
 }
@@ -118,8 +121,8 @@ unsafe extern "system" fn proc(w: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
     0
 }
 
-pub fn start() {
-    std::thread::Builder::new().stack_size(256 * 1024).spawn(|| unsafe {
+pub fn start(data: std::path::PathBuf, port: u16) {
+    std::thread::Builder::new().stack_size(256 * 1024).spawn(move || unsafe {
         let mut c: WNDCLASSW = std::mem::zeroed();
         c.lpfnWndProc = Some(proc);
         c.hInstance = GetModuleHandleW(std::ptr::null());
@@ -129,7 +132,7 @@ pub fn start() {
         let window = CreateWindowExW(0, c.lpszClassName, w!("Utatane"), 0, 0, 0, 0, 0, null, null, c.hInstance, std::ptr::null());
         let (notes, rx) = mpsc::channel();
         NOTES.set(Mutex::new(rx)).ok();
-        TRAY.set(Tray { window: window as isize, notes }).ok();
+        TRAY.set(Tray { window: window as isize, notes, data, port }).ok();
         add(window);
         let mut m: MSG = std::mem::zeroed();
         while GetMessageW(&mut m, null, 0, 0) > 0 {

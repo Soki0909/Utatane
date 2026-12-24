@@ -15,7 +15,8 @@ use windows::Win32::UI::HiDpi::{SetProcessDpiAwarenessContext, DPI_AWARENESS_CON
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-const CLASS: PCWSTR = w!("utatane-window");
+#[path = "../window_class.rs"]
+mod window_class;
 
 thread_local!(static VIEW: std::cell::RefCell<Option<ICoreWebView2Controller>> = const { std::cell::RefCell::new(None) });
 
@@ -57,9 +58,11 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
 fn main() -> windows::core::Result<()> {
     let id: usize = std::env::args().nth(1).and_then(|a| a.parse().ok()).unwrap_or(0);
     let data = std::env::var_os("UTATANE_DATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("utatane"));
-    let port = std::env::var("UTATANE_PORT").unwrap_or("18800".into());
+    let port = std::env::var("UTATANE_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(18800);
+    let name = HSTRING::from(window_class::name(port));
+    let class_name = PCWSTR(name.as_ptr());
     unsafe {
-        if let Ok(h) = FindWindowW(CLASS, None) {
+        if let Ok(h) = FindWindowW(class_name, None) {
             if IsIconic(h).as_bool() {
                 let _ = ShowWindow(h, SW_RESTORE);
             }
@@ -73,9 +76,9 @@ fn main() -> windows::core::Result<()> {
         let me = GetModuleHandleW(None)?.into();
         let png = include_bytes!("../../assets/icon-win.png");
         let icon = CreateIconFromResourceEx(png, true, 0x30000, 64, 64, LR_DEFAULTCOLOR).unwrap_or_default();
-        let class = WNDCLASSW { lpfnWndProc: Some(proc), hInstance: me, lpszClassName: CLASS, hIcon: icon, hCursor: LoadCursorW(None, IDC_ARROW)?, hbrBackground: CreateSolidBrush(COLORREF(0x0e0c0b)), ..Default::default() };
+        let class = WNDCLASSW { lpfnWndProc: Some(proc), hInstance: me, lpszClassName: class_name, hIcon: icon, hCursor: LoadCursorW(None, IDC_ARROW)?, hbrBackground: CreateSolidBrush(COLORREF(0x0e0c0b)), ..Default::default() };
         RegisterClassW(&class);
-        let h = CreateWindowExW(WINDOW_EX_STYLE(0), CLASS, w!("Utatane"), WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1200, 800, None, None, Some(me), None)?;
+        let h = CreateWindowExW(WINDOW_EX_STYLE(0), class_name, w!("Utatane"), WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1200, 800, None, None, Some(me), None)?;
         let dark = 1i32;
         let _ = DwmSetWindowAttribute(h, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark as *const _ as *const _, 4);
         let _ = ShowWindow(h, SW_SHOWMAXIMIZED);

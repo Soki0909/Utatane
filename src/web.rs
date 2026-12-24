@@ -261,7 +261,8 @@ async fn memory(Ax(app): S) -> Response {
     quota::keep_fresh(&app);
     let sessions: std::collections::BTreeMap<_, _> = app.sessions.lock().unwrap().values().filter(|s| s.is_live()).map(|s| (s.id, s.mb())).collect();
     let codex = app.codex.job_mb();
-    Json(serde_json::json!({"core": session::private_mb(std::process::id()), "sessions": sessions, "codex": codex, "cpu": app.cpu.percent(), "free": session::free_mb()})).into_response()
+    let window = app.window_memory.mb(app.port);
+    Json(serde_json::json!({"core": session::private_mb(std::process::id()), "sessions": sessions, "codex": codex, "window": window, "cpu": app.cpu.percent(), "free": session::free_mb()})).into_response()
 }
 
 /// Asks each CLI again. The answers arrive with the rest of the state.

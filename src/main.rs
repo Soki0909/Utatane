@@ -23,6 +23,8 @@ mod tools;
 mod tray;
 mod view;
 mod web;
+mod window_class;
+mod window_memory;
 
 use session::{hex, random, Home};
 use std::path::PathBuf;
@@ -147,6 +149,7 @@ async fn main() {
         low_mb,
         asked: Default::default(),
         cpu: Default::default(),
+        window_memory: Default::default(),
         tailnet: Default::default(),
         push: Arc::new(push),
         token,
@@ -190,7 +193,7 @@ async fn main() {
     tokio::spawn(codex::update(app.clone()));
     tokio::spawn(store::hibernate(app.clone(), after, low_mb));
     if !quiet {
-        tray::start();
+        tray::start(app.data.clone(), port);
     }
     log(&format!("started on {port}"));
     println!("http://127.0.0.1:{port}/?t={}", app.token);

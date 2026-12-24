@@ -376,7 +376,7 @@ function corner() {
     ...LEFT.flatMap(k => [el('span', { title: `${KIND[k]}の残り` }, kind(k)), cell(S.quota[k], '5時間'), cell(S.quota[k], '週')]))
   const n = S.sessions.filter(s => s.state === 'live').length, gb = mb => mb < 1000 ? `${mb} MB` : `${(mb / 1024).toFixed(1)} GB`
   const item = (i, v, title = '') => el('span', { title }, icon(i), v)
-  $('pc').replaceChildren(item('run', `${n}`, '起動中のセッション'), item('cpu', pc ? `${pc.cpu}%` : '…', 'CPU（このPC全体）'), item('ram', pc ? gb(pc.core + pc.codex + Object.values(pc.sessions).reduce((a, b) => a + b, 0)) : '…', pc ? `メモリ（Utataneとエージェントの合計）。PCの空き ${gb(pc.free)}` : ''))
+  $('pc').replaceChildren(item('run', `${n}`, '起動中のセッション'), item('cpu', pc ? `${pc.cpu}%` : '…', 'CPU（このPC全体）'), item('ram', pc ? gb(pc.core + pc.codex + (pc.window ?? 0) + Object.values(pc.sessions).reduce((a, b) => a + b, 0)) : '…', pc ? `PCのメモリ確保量（Utatane・PCの窓・エージェント）。PCの空き ${gb(pc.free)}` : ''))
 }
 async function measure() {
   // On a phone only while the list is open.
