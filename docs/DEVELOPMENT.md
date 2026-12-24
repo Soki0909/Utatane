@@ -85,6 +85,6 @@
 
 ## 制約
 
-- Codex の更新で不具合が出たら、`npm install -g @openai/codex@<前の版>` で戻す（npm で入れた場合）。前の版は「起動オプション」に出る。戻したあとは自動で更新しない。
+- Codex の更新で不具合が出たら、`npm install -g @openai/codex@<前の版>` で戻す（npm で入れた場合）。前の版は「起動オプション」に出る。戻したあとは自動で更新しない。Claude（native 版）は、公式のインストーラーに版の番号を渡して戻し、`DISABLE_AUTOUPDATER` で自動更新を止める。Antigravity は、版を指定して戻す方法が公式文書に見つからない。
 - Utatane から起動した Claude では、利用者自身のステータス行の代わりに残り枠を出す（設定で戻せる。戻すと残り枠は取れない）。
 - Antigravity から MCP の道具を使うと、Antigravity 自身の確認が出る。事前の許可は全体の許可しかなく、使わない。
