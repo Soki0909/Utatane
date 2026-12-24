@@ -1,0 +1,47 @@
+# US dollars per million tokens, standard rates, from the makers' own price pages
+# on 2026-12-23. A subscription is not billed by this; it only shows the scale.
+# model  input  output  cache-read  cache-write  [prompt over  input  output  cache-read  cache-write]
+claude-fable-5-2 8 40 0.20 10
+claude-fable-5-1 10 50 0.25 12.5
+claude-fable-5 10 50 1 12.5
+claude-opus-5-6 4 20 0.20 5
+claude-opus-5-5 4 20 0.20 5
+claude-opus-5 5 25 0.50 6.25
+claude-opus-4-8 5 25 0.50 6.25
+claude-opus-4-7 5 25 0.50 6.25
+claude-opus-4-6 5 25 0.50 6.25
+claude-opus-4-5 5 25 0.50 6.25
+claude-opus-4-1 15 75 1.50 18.75
+claude-opus-4 15 75 1.50 18.75
+claude-sonnet-5-6 2 10 0.10 2.5
+claude-sonnet-5-5 2 10 0.10 2.5
+claude-sonnet-5 2 10 0.20 2.5
+claude-sonnet-4-6 3 15 0.30 3.75
+claude-sonnet-4-5 3 15 0.30 3.75
+claude-sonnet-4 3 15 0.30 3.75
+claude-haiku-5-5 0.10 0.50 0.01 0.125 100000 0.50 2.50 0.05 0.625
+claude-haiku-4-5 1 5 0.10 1.25
+gpt-6.3-astra 8 40 0.40 10 272000 16 60 0.80 20
+gpt-6.2-astra 8 40 0.40 10 272000 16 60 0.80 20
+gpt-6-astra 10 50 1 12.5 272000 20 75 2 25
+gpt-6.2-sol 2 10 0.10 2.5 272000 4 15 0.20 5
+gpt-6.1-sol 2 10 0.10 2.5 272000 4 15 0.20 5
+gpt-6-sol 2 10 0.20 2.5 272000 4 15 0.40 5
+gpt-6.1-terra 1 5 0.05 1.25 272000 2 7.5 0.10 2.5
+gpt-6-luna 0.10 0.50 0.01 0.125 272000 0.20 0.75 0.02 0.25
+gpt-5.6-sol 5 30 0.50 6.25 272000 10 45 1 12.5
+gpt-5.6-terra 2 12 0.20 2.5 272000 4 18 0.40 5
+gpt-5.6-luna 0.20 1.20 0.02 0.25 272000 0.40 1.80 0.04 0.50
+gpt-5.5 5 30 0.50 5 272000 10 45 1 10
+gpt-5.4-mini 0.75 4.5 0.075 0.75
+gpt-5.4 2.5 15 0.25 2.5 272000 5 22.5 0.50 5
+gpt-5.2 1.75 14 0.175 1.75
+gpt-5.1 1.25 10 0.125 1.25
+gemini-4-carbon 4 20 0.20 4
+gemini-4-neon 3 15 0.15 3
+gemini-helium 1.5 7.5 0.075 1.5
+gemini-4-hydrogen 1.5 7.5 0.075 1.5
+gemini-3.8-flash 0.75 3.75 0.075 0.75
+gemini-3.6-flash 0.75 3.75 0.075 0.75
+gemini-3.5-flash-lite 0.30 2.5 0.03 0.30
+gemini-3.1-pro 2 12 0.20 2

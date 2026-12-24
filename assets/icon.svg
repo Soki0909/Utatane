@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<!-- A bird asleep on the cursor. Its folded wing is the prompt's ">", its perch the "_". Eye and wing are cut out to the ground.
+     The belly and the perch lie on multiples of 32, so that they stay sharp at 16 and 32 px. -->
+<rect id="ground" width="512" height="512" fill="#1c3761"/>
+<g id="bird">
+<path d="M98 208 34 246 98 278Z" fill="#ffb84d"/>
+<path d="M82 248C82 158 146 96 232 96 310 96 354 140 376 200 394 250 426 304 466 352H214C134 352 82 312 82 248Z" fill="#f4f7fb"/>
+<path id="wing" d="M246 186 326 250 246 314" fill="none" stroke="#1c3761" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>
+<path id="eye" d="M120 212Q148 246 176 212" fill="none" stroke="#1c3761" stroke-width="20" stroke-linecap="round"/>
+<rect id="perch" x="192" y="384" width="272" height="48" fill="#ffb84d"/>
+</g>
+</svg>

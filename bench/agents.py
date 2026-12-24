@@ -1,0 +1,152 @@
+"""Drive the real CLIs through utatane: state, conversation id, sleep, wake.
+Needs aiohttp, psutil and pyte.
+
+    python bench/agents.py <trusted folder> [claude codex agy]
+
+Sends a few one-word prompts to each. Every permission question is left alone.
+"""
+import asyncio
+import re
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+import aiohttp
+import psutil
+import pyte
+from core import check, mem
+
+ROOT = Path(__file__).resolve().parent.parent
+PORT = 18813
+BASE = f"http://127.0.0.1:{PORT}"
+CLEAR = {"claude": "/clear", "codex": "/new", "agy": "/new"}
+
+
+class Pane:
+    def __init__(self, http, sid, name):
+        self.http, self.sid, self.name, self.text = http, sid, name, b""
+        self.start = 0
+
+    async def attach(self):
+        self.ws = await self.http.ws_connect(f"/ws/{self.sid}", max_msg_size=0)
+        await self.ws.send_str("[120,40]")
+        self.task = asyncio.create_task(self.read())
+
+    async def read(self):
+        async for m in self.ws:
+            if m.type == aiohttp.WSMsgType.BINARY:
+                self.text += m.data
+
+    def screen(self):
+        """What a person sees now; the raw stream splits words between repaints."""
+        s = pyte.Screen(120, 40)
+        pyte.ByteStream(s).feed(re.sub(rb"\x1b\[[<>=?][0-9;]*[a-ln-z]|\x1b\][^\x07\x1b]*(\x07|\x1b\\\\)", b"", self.text[self.start:]))
+        return "\n".join(x.rstrip() for x in s.display if x.strip())
+
+    async def info(self):
+        async with self.http.get("/api/s") as r:
+            return next(s for s in await r.json() if s["id"] == self.sid)
+
+    async def until(self, f, cap=60):
+        end = time.monotonic() + cap
+        while time.monotonic() < end:
+            i = await self.info()
+            if f(i):
+                return i
+            await asyncio.sleep(0.2)
+        return None
+
+    async def say(self, text):
+        await self.ws.send_bytes(text.encode())
+        await asyncio.sleep(1.5)
+        await self.ws.send_bytes(b"\r")
+
+    async def turn(self, text):
+        await self.say(text)
+        busy = await self.until(lambda i: i["doing"] == "working", 20)
+        done = await self.until(lambda i: i["doing"] == "idle", 90)
+        return bool(busy and done)
+
+    async def act(self, what):
+        async with self.http.post(f"/api/s/{self.sid}/{what}") as r:
+            return r.status, await r.text()
+
+
+async def ready(p):
+    await p.until(lambda i: i["quiet_s"] >= 4, 60)
+    if p.name == "agy":  # drops what is typed while it checks its sign-in
+        await p.until(lambda i: i["doing"] == "idle", 30)
+        await asyncio.sleep(6)
+
+
+async def agent(http, core, name, cwd):
+    async with http.post("/api/s", json={"kind": name, "cwd": cwd}) as r:
+        if r.status != 200:
+            return check(f"{name} starts", False, await r.text())
+        p = Pane(http, (await r.json())["id"], name)
+    await p.attach()
+    await ready(p)
+    ok = await p.turn("Remember the word APRICOT. Without tools reply only: ok")
+    first = (await p.info())["conversation"]
+    check(f"{name} reports working, idle and its conversation", ok and first, first and first[-6:])
+    if not first:
+        return print("   ", await p.info(), p.screen())
+    print(f"    everything: {mem([core, *core.children(recursive=True)])}")
+    await p.ws.send_bytes(b"draft")
+    await asyncio.sleep(1)
+    s, t = await p.act("sleep")
+    check(f"{name} keeps unsent text awake", s == 409, t)
+    await p.ws.send_bytes(b"\x7f" * 5 + b"\x15")
+    await asyncio.sleep(7)
+    s, t = await p.act("sleep")
+    check(f"{name} sleeps", s == 204, t)
+    await asyncio.sleep(3)
+    print(f"    asleep: {mem([core, *core.children(recursive=True)])}")
+    p.start, t0 = len(p.text), time.monotonic()
+    s, t = await p.act("wake")
+    await p.until(lambda i: i["quiet_s"] >= 2, 40)
+    print(f"    awake again and quiet after {time.monotonic() - t0:.1f} s")
+    await ready(p)
+    await p.turn("Which word did I ask you to remember? Reply with only that word reversed.")
+    await asyncio.sleep(2)
+    check(f"{name} remembers after waking", s == 204 and "TOCIRPA" in p.screen(), t or ("" if "TOCIRPA" in p.screen() else p.screen()))
+    await p.say(CLEAR[name])
+    await asyncio.sleep(6)
+    ok = await p.turn("Remember the word QUINCE. Without tools reply only: ok")
+    second = (await p.info())["conversation"]
+    check(f"{name} is followed into a new conversation", ok and second != first, second[-6:])
+    await asyncio.sleep(6)
+    await p.act("sleep")
+    await asyncio.sleep(3)
+    p.start = len(p.text)
+    await p.act("wake")
+    await ready(p)
+    await p.turn("Which word did I ask you to remember? Reply with only that word reversed.")
+    await asyncio.sleep(2)
+    ok = "ECNIUQ" in p.screen() and "TOCIRPA" not in p.screen()
+    check(f"{name} wakes in the new one", ok, "" if ok else p.screen())
+    return p
+
+
+async def main():
+    cwd, names = sys.argv[1], sys.argv[2:] or list(CLEAR)
+    proc = subprocess.Popen([ROOT / "target/release/utatane.exe", "--tray", "0", "--port", str(PORT), "--data", tempfile.mkdtemp()], stdout=subprocess.PIPE, text=True)
+    core = psutil.Process(proc.pid)
+    try:
+        link = proc.stdout.readline().strip()
+        async with aiohttp.ClientSession(BASE, cookie_jar=aiohttp.CookieJar(unsafe=True), headers={"Origin": BASE}) as http:
+            await (await http.get(link)).read()
+            for n in names:
+                await agent(http, core, n, cwd)
+            kids = core.children(recursive=True)
+    finally:
+        proc.kill()
+        proc.wait()
+    _, alive = psutil.wait_procs(kids, timeout=5)
+    check("killing the core leaves nothing behind", not alive, str([k.name() for k in alive]))
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
