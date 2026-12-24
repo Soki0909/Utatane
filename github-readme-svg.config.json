@@ -108,11 +108,6 @@
       "href": "https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-windows",
       "native": true
     },
-    "b-swemux": {
-      "alt": "swe-mux",
-      "href": "https://github.com/jatoran/swe-mux",
-      "native": true
-    },
     "b-design": {
       "alt": "設計とその理由",
       "href": "docs/DESIGN.md",
@@ -214,6 +209,16 @@
     },
     "clis": {
       "alt": "CLI ごとの違い。Claude Code: 会話ごとに 1 プロセス。状態は HTTP フックで受け取る。再開は claude --resume。Codex: 共有サーバー 1 つと、会話ごとの画面。状態はサーバーの通知で受け取る。再開は codex resume --remote。Antigravity: 会話ごとに 1 プロセス。状態は端末の OSC 7501 で受け取る。再開は agy --conversation"
+    },
+    "usage": {
+      "alt": "CLI ごとのメモリ（会話 1 つと Utatane の合計）。Claude Code は起動中 229 MB、休眠中 3.3 MB。Antigravity は 297 MB と 3.2 MB。Codex は 374 MB と 3〜4 MB。窓 1 つが 1 MB の 3 棟のビルで、鳥が順に眠ると明かりが消える"
+    },
+    "start": {
+      "alt": "1. スタートメニューの「Utatane」か、通知領域の鳥のアイコンから開く。2. 左上の検索欄の横にあるフォルダのボタンから、作業するフォルダを追加する。3. フォルダ名の横の ＋ から、使うエージェントを選ぶ。あわせて、実際の画面の左上。フォルダのボタンに 2、＋ に 3 の印が付いている"
+    },
+    "swemux": {
+      "alt": "swe-mux。Utatane の手本にした、スマホでの使いやすさを突き詰めたターミナルマルチプレクサ。小さな鳥が、先を行く大きな鳥のもとへ飛んでいき、深くお辞儀をして戻る",
+      "href": "https://github.com/jatoran/swe-mux"
     },
     "route": {
       "alt": "スマホとの接続。PC の Utatane 本体は 127.0.0.1 だけで待ち受け、スマホのブラウザとは自分の Tailscale の中の HTTPS でつながる。通知だけは暗号化して、Apple などの配信サーバーを通ってスマホに届く。鳥が電線の上をスマホのそばまで渡り、戻ってくる"

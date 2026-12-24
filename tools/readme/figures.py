@@ -25,7 +25,7 @@ def width(s, size):
     return sum(1 if ord(ch) > 0x2fff else .62 if ch.isupper() or ch in 'mwMW%—' else .32 if ch in ' .,:;il|()`\'' else .56 for ch in s) * size
 def para(x, y, s, size, fill, maxw, lh=1.6, weight=400, anchor='start'):
     """s breaks only at |. Returns the lines, and the baseline of the line after the last."""
-    s = re.sub(r'(?<=[ぁ-んァ-ヶ一-龥])\|(?=[A-Za-z0-9])', '| ', s)      # a space between Japanese and Latin, unless a line breaks there
+    s = re.sub(r'(?<=[ぁ-んァ-ヶー一-龥])\|(?=[A-Za-z0-9])', '| ', s)      # a space between Japanese and Latin, unless a line breaks there
     out, line = [], ''
     for part in s.split('|'):
         if line and width(line + part, size) > maxw: out.append(line.rstrip()); line = part.lstrip()
@@ -106,7 +106,7 @@ fig('toc-10', '文字だけの README', width='49%', href='README-text.md')(entr
 # ---- buttons and sub headings: one size for every width
 BUTTONS = [('go', '使ってみる', '#quickstart', 'down', 1), ('tailscale', 'Tailscale', 'https://tailscale.com/', 'out', 0), ('budget', '重さの上限と記録', 'docs/BUDGET.md', 'right', 0),
            ('rust', 'Rust', 'https://rustup.rs/', 'out', 0), ('pwsh', 'PowerShell 7', 'https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-windows', 'out', 0),
-           ('swemux', 'swe-mux', 'https://github.com/jatoran/swe-mux', 'out', 0), ('design', '設計とその理由', 'docs/DESIGN.md', 'right', 0), ('dev', '開発とテスト', 'docs/DEVELOPMENT.md', 'right', 0),
+           ('design', '設計とその理由', 'docs/DESIGN.md', 'right', 0), ('dev', '開発とテスト', 'docs/DEVELOPMENT.md', 'right', 0),
            ('license', 'Apache-2.0', 'LICENSE', 'right', 0), ('third', 'ほかの同梱物', 'THIRD-PARTY.md', 'right', 0), ('xterm', 'xterm.js', 'https://github.com/xtermjs/xterm.js', 'out', 0), ('xtermlic', 'xterm.js の MIT', 'assets/LICENSE.xterm', 'right', 0)]
 def button(label, mark, main):
     def draw(tier, theme):
@@ -202,13 +202,13 @@ def shot(name, crop, w):
     b = io.BytesIO(); im.save(b, 'WEBP', quality=88, method=6); return base64.b64encode(b.getvalue()).decode()
 @fig('away', '続きを送る: PC で始めた会話の続きを、スマホから文や画像で送れる。確認に答える: コマンドを実行してよいかの確認には、その場で許可か拒否を選べる。通知で知る: 回答の完了と確認待ちは通知で届く。あわせて、スマホの実際の画面。コマンドを実行してよいかの確認と、拒否・許可のボタンが出ている')
 def away(tier, theme):
-    W, c, st = TIERS[tier], THEME[theme], Stage(14); side = W > 600; pw = {838: 290, 620: 220}.get(W, W); L = W - pw - 26 if side else W; pic = 116 if W in (838, 460) else 96; o, y = [], 0
+    W, c, st = TIERS[tier], THEME[theme], Stage(14); side = W > 600; pw = {838: 290, 620: 220}.get(W, W); L = W - pw - 26 if side else W; pic = {838: 150, 460: 116}.get(W, 96); rh = 104 if W > 700 else 78; o, y = [], 0
     for name, body, art in AWAY:
-        x = pic + 16; p, e = para(x, y + 42, body, 15, c['muted'], L - x, 1.5); o += [box(0, y, pic, 78, art(st, pic, 78)), fit(name, 19, L - x).at(x, y + 18, c['ink']), p]; low = max(y + 78, e - 15); y = low + (44 if W > 700 else 24)
-    ph = max(low, 372) if side else 390; px, py = (W - pw, 0) if side else (0, low + 26); fw = {838: 226, 620: 184}.get(W, 236); x = (pw - fw) / 2
+        x = pic + 16; p, e = para(x, y + 42, body, 15, c['muted'], L - x, 1.5); o += [box(0, y, pic, rh, art(st, pic, rh)), fit(name, 19, L - x).at(x, y + 18, c['ink']), p]; low = max(y + rh, e - 15); y = y + (420 - rh) / 2 if side else low + 24
+    ph = 420; px, py = (W - pw, 0) if side else (0, low + 26); fw = {838: 226, 620: 200}.get(W, 236); x = (pw - fw) / 2; ih = (fw - 14) * 1120 / 780
     b = Bird(st, x + fw * .25, 76, 54, 'awake', -1); b.wait(.6).blink().walk(fw * .5, 60).look(-20, .7).hop(0, 0, 12).chirp(2).face(1).walk(-fw * .5, 60).look(-20, .6).face(-1).wait(.3).blink()
     o += [box(px, py, pw, ph, rect(0, 0, pw, ph, DUSK) + f'<circle cx="{n(pw * .84)}" cy="46" r="24" fill="{SUN}"/>' + rect(0, ph - 40, pw, 40, '#35619f')
-              + f'<rect x="{n(x)}" y="76" width="{fw}" height="{n(ph)}" rx="16" fill="#0a0b0d" stroke="{WHITE}" stroke-width="3"/><image x="{n(x + 7)}" y="87" width="{fw - 14}" height="{n((fw - 14) * 1160 / 780)}" href="data:image/webp;base64,{shot("phone-ask.png", (0, 0, 780, 1160), 520)}"/>' + str(b))]
+              + f'<rect x="{n(x)}" y="76" width="{fw}" height="{n(ih + 20)}" rx="16" fill="#0a0b0d" stroke="{WHITE}" stroke-width="3"/><image x="{n(x + 7)}" y="86" width="{fw - 14}" height="{n(ih)}" href="data:image/webp;base64,{shot("phone-ask.png", (0, 0, 780, 1120), 520)}"/>' + str(b))]
     return page(st, W, max(low, ph) if side else py + ph, *o)
 
 # ---- how it is built: the town, floor by floor. A question from the phone wakes the one that sleeps
@@ -226,6 +226,7 @@ def parts(tier, theme):
         boxes.append(rect(x, y, w, h, WALL) + rect(x - 3, y, w + 6, 6, AMBER) + fit(name, 17.5, w - 24, 'Bold').at(x + 12, y + 31, WHITE) + para(x + 12, y + 52, body, z, SOFT, w - 20, 1.4)[0])
         if lights:
             d = ''.join(f'M{n(x + 12 + i * 13)} {n(y + h - 17)}h7v7h-7z' for i in range(int((w - 20) // 13))); boxes.append(f'<path d="{d}" fill="{OFF}"/>' + st.fade(f'<path d="{d}" fill="{AMBER}"/>', lights))
+    def line(pts): wires.append('<path d="M' + 'L'.join(f'{n(a)} {n(b)}' for a, b in pts) + '" fill="none" stroke="#6f93c9" stroke-width="2.5"/>')
     def sit(x, y, *a): b = Bird(st, x, y, 38 if small else 44, *a); birds.append(b); return b
     # the screens
     y1, h1, w1 = 62, 82 if small else 66, (iw - g) / 2; xs = [m, m + w1 + g]; c1 = [x + w1 / 2 for x in xs]; y2 = y1 + h1 + 58
@@ -237,20 +238,29 @@ def parts(tier, theme):
     for i, j in enumerate(jobs): x, y = m + 12 + i % cols * (cw + 10), y2 + head + i // cols * 42; boxes.append(rect(x, y, cw, 34, NIGHT) + Word(j, 15, 'Bold').at(x + cw / 2, y + 22.5, WHITE, 'middle'))
     # the agents, and the servers they share
     names = {'claude': ('Claude Code', '会話ごとに|1 プロセス'), 'codex': ('Codex', '共有の|サーバー 1 つ'), 'agy': ('Antigravity', '会話ごとに|1 プロセス'), 'mcp': ('MCP サーバー', '使うときだけ|起動')}
-    q, order = (2, ('mcp', 'claude', 'codex', 'agy')) if small else (4, ('claude', 'codex', 'agy', 'mcp')); h3 = 98; w3 = (iw - g * (q - 1)) / q; at = {}; up, off, mu, mo = 3.6, 12.6, 6.6, 9.4
+    order = ('claude', 'codex', 'agy', 'mcp'); down = y2 + h2; at = {}; up, off, mu, mo = 3.6, 12.6, 6.6, 9.4
     lit = {'claude': [(0, 1, 0), (5, .55, .3), (5.6, 1, .3)], 'codex': [(0, 1, 0), (9, .55, .3), (9.6, 1, .3)], 'agy': [(0, 0, 0), (up, 1, .3), (off, 0, .8)], 'mcp': [(0, 0, 0), (mu, 1, .3), (mo, 0, .6)]}
-    for i, k in enumerate(order): x, y = m + i % q * (w3 + g), y3 + i // q * (h3 + 58); at[k] = (x + w3 / 2, y); room(x, y, w3, h3, *names[k], lit[k])
-    y4 = max(y for _, y in at.values()) + h3 + 34; fw = iw if small else at['agy'][0] + w3 / 2 - m
-    for k in order[:q]: wire(at[k][0], y2 + h2, y4 if small or k != 'mcp' else y3)
-    label(at['claude'][0], y2 + h2 + 26, 'ConPTY'); label(at['mcp'][0], y2 + h2 + 26, 'stdio')
+    h3, w3 = (78, iw - 52) if small else (98, (iw - g * 3) / 4); rail, back = m + 10, W - m - 10
+    for i, k in enumerate(order):
+        x, y = (m + 28, down + 54 + i * (h3 + 48)) if small else (m + i * (w3 + g), y3); at[k] = (x + w3 / 2, y); room(x, y, w3, h3, names[k][0], names[k][1], lit[k])
+    last = max(y for _, y in at.values()) + h3; y4 = last + 34; fw = iw if small else at['agy'][0] + w3 / 2 - m
+    if small:
+        line([(rail, down), (rail, last - h3 / 2)]); line([(back, at['claude'][1] + h3 / 2), (back, y4)])
+        for k in order: q = at[k][1] + h3 / 2; line([(rail, q), (m + 28, q)]); k != 'mcp' and line([(m + 28 + w3, q), (back, q)])
+        label(rail, at['claude'][1] - 21, 'ConPTY'); label(rail, at['mcp'][1] - 17, 'stdio')
+        road = lambda k: [(rail, down), (rail, at[k][1] + h3 / 2), (m + 28, at[k][1] + h3 / 2)]
+    else:
+        for k in order: wire(at[k][0], down, y4 if k != 'mcp' else y3)
+        label(at['claude'][0], down + 26, 'ConPTY'); label(at['mcp'][0], down + 26, 'stdio')
+        road = lambda k: [(at[k][0], down), at[k]]
     low = 68 if W < 400 else 46; boxes.append(rect(m, y4, fw, low, WALL) + rect(m - 3, y4, fw + 6, 6, AMBER) + Word('会話ファイル', 17.5, 'Bold').at(m + 12, y4 + 32, WHITE) + (text(m + 12, y4 + 54, 'CLI が書き、Utatane が読む', z, SOFT) if W < 400 else text(m + fw - 12, y4 + 31, 'CLI が書き、Utatane が読む', z, SOFT, 'end')))
     # who does what
-    side = lambda k: (at[k][0] - w3 * .27, at[k][1])
+    side = lambda k: (at[k][0] + w3 * (.36 if small else -.27), at[k][1])
     sit(xs[1] + w1 * .8, y1, 'awake').wait(.4).peck(3).chirp(1).at(11.6).blink().hop(0, 0, 8).chirp(1); sit(xs[0] + w1 * .8, y1, 'awake').wait(1).look(-14, .8).blink().at(6).look(-14, .8).at(11.8).hop(0, 0, 8).blink()
     sit(*side('claude'), 'awake').wait(.3).peck(3).look(14, .4).peck(3).blink().peck(2).look(14, .3).at(9).peck(3).blink().peck(3); sit(*side('codex'), 'awake').wait(1).blink().peck(2).doze(2).blink().peck(3).look(14, .4).peck(2)
     sit(*side('agy'), 'sleep').at(up).wake().peck(3).blink().peck(3).look(14, .3).peck(3).at(10.4).chirp(1).blink().wait(.4).sleep(); sit(*side('mcp'), 'sleep').at(mu).wake().peck(3).blink().chirp(1).sleep()
-    top, down = y2, y2 + h2; run = lambda x, a, b, t, d=.7: packet(st, [(x, a), (x, b)], t, d)
-    go = [run(c1[1], y1 + h1, top, 1.9), run(at['agy'][0], down, at['agy'][1], 2.9), run(at['mcp'][0], down, at['mcp'][1], 5.8), run(at['mcp'][0], at['mcp'][1], down, 8.8), run(at['agy'][0], at['agy'][1], down, 10, .6), run(at['claude'][0], at['claude'][1], down, 3.4, .6), run(c1[0], top, y1 + h1, 4.2, .6)] + [run(x, top, y1 + h1, 10.9) for x in c1]
+    top = y2; trip = lambda k, t, d=.7, home=False: packet(st, road(k)[::-1] if home else road(k), t, d / (len(road(k)) - 1)); run = lambda x, a, b, t, d=.7: packet(st, [(x, a), (x, b)], t, d)
+    go = [run(c1[1], y1 + h1, top, 1.9), trip('agy', 2.9), trip('mcp', 5.8), trip('mcp', 8.8, .7, True), trip('agy', 10, .6, True), trip('claude', 3.4, .6, True), run(c1[0], top, y1 + h1, 4.2, .6)] + [run(x, top, y1 + h1, 10.9) for x in c1]
     H = y4 + low + 24; return page(st, W, H, rect(0, 0, W, H, NIGHT), stars([(W * a, b) for a, b in ((.05, 26), (.3, 18), (.52, 34), (.7, 14), (.95, 40))]), *wires, *notes, *go, *boxes, *birds)
 
 # ---- one sleep, as the memory sees it: the bird goes along the roofs
@@ -267,7 +277,7 @@ def cycle(tier, theme):
     say = f'<path d="M{n(x[2] - 42)} {hi + 14}h84v28h-46l-8 9v-9h-30z" fill="{WHITE}"/>' + Word('続きは？', 15, 'Bold').at(x[2], hi + 33, NAVY, 'middle')
     o += [st.fade(str(b), [(0, 1, 0), (e, 0, .3), (e + .8, 1, .4)]), st.fade(say, [(0, 0, 0), (z + 1.7, 1, .2), (z + 3.4, 0, .3)])]
     size = 24 if small else 34; o += [Word('229 MB', size, 'Black').at(m, 44 if small else 52, WHITE), Word('3.3 MB', size, 'Black').at(x[2], 44 if small else 52, AMBER, 'middle'), text(W - m, 42 if small else 50, '模式図', 15 if W == 460 else 14, SOFT, 'end')]
-    for i, (a, t) in enumerate((('作業', '使用中'), ('待機', '30 分'), ('休眠', '終了済み'), ('再開', '4〜5 秒'))): o += [Word(a, 17 if small else 19, 'Bold').at(x[i], base + 27, WHITE, 'middle'), text(x[i], base + 50, t, 14 if W < 400 else 15, SOFT, 'middle')]
+    for i, (a, t) in enumerate((('作業', '使用中'), ('待機', '30 分'), ('休眠', '終了済み'), ('再開', '4〜5 秒'))): o += [Word(a, 17 if small else 19, 'Bold').at(x[i], base + 27, WHITE, 'middle'), text(x[i], base + 50, t, 14 if W < 400 else 15, SOFT, 'middle', 600)]
     return page(st, W, H, *o)
 fig('phases', '1. 見張る: 最後の出力、入力、閲覧からの時間を、15 秒ごとに調べる。2. 確かめる: 作業中、回答待ち、裏の処理、未送信の文があれば見送る。3. 終了する: Job Object を使い、CLI と子プロセスをまとめて終了する。4. 再開する: 会話の ID を渡して CLI を起動し直し、続きを開く')(strip([
     ('1. 見張る', '最後の出力、|入力、|閲覧からの|時間を、|15 秒ごとに|調べます。', sc.watch), ('2. 確かめる', '作業中、|回答待ち、|裏の処理、|未送信の文が|あれば|見送ります。', sc.check),
@@ -292,6 +302,50 @@ def clis(tier, theme):
             y -= 8
         o += [rect(0, y, W, 1.5, c['rule'])]
     return page(st, W, y + 2, *o)
+
+# ---- what each CLI takes, and what is left of it asleep
+USE = [('Claude Code', 229, '3.3 MB'), ('Antigravity', 297, '3.2 MB'), ('Codex', 374, '3〜4 MB')]
+@fig('usage', 'CLI ごとのメモリ（会話 1 つと Utatane の合計）。Claude Code は起動中 229 MB、休眠中 3.3 MB。Antigravity は 297 MB と 3.2 MB。Codex は 374 MB と 3〜4 MB。窓 1 つが 1 MB の 3 棟のビルで、鳥が順に眠ると明かりが消える')
+def usage(tier, theme):
+    W, st = TIERS[tier], Stage(19); small = W < 600; cols, p, k = {324: (12, 7, 5), 460: (13, 9.4, 6.4), 620: (16, 10.6, 7), 838: (20, 11, 7)}[W]; bw = cols * p + (6 if W < 400 else 10); m = 14 if small else 28; gap = (W - 2 * m - 3 * bw) / 2; inset = (bw - cols * p + p - k) / 2
+    top = 78; base = top + -(-374 // cols) * p + 14; H = base + 128; o = [rect(0, 0, W, H, NIGHT), stars([(W * a, b) for a, b in ((.05, 40), (.17, 74), (.3, 24), (.45, 52), (.6, 18), (.96, 34))])]
+    for i, (name, mb, left) in enumerate(USE):
+        x = m + i * (bw + gap); rows = -(-mb // cols); y = base - rows * p - 13; cx = x + bw / 2; s = 46 if small else 60; b = Bird(st, cx, y, s, 'awake', 1 if i % 2 else -1)
+        b.wait(.4 + i * .3).peck(3).blink().at(3 + i * 2.4).doze(1).sleep(); z = b.t; b.at(16.2 + i * .25).wake().hop(0, 0, 10)
+        def cells(a, e): return ''.join(f'M{n(x + inset + j % cols * p)} {n(base - 4 - (j // cols + 1) * p + (p - k) / 2)}h{k}v{k}h-{k}z' for j in range(a, e))
+        back = (16.4 + i * .25, 1, .3); parts = [(3, mb, z - .6)] if name != 'Codex' else [(3, 330, z + 2.2), (330, mb, z - .6)]
+        o += [rect(x, y, bw, base - y, WALL), f'<path d="{cells(0, mb)}" fill="{OFF}"/><path d="{cells(0, 3)}" fill="{AMBER}"/>'] + [st.fade(f'<path d="{cells(a, e)}" fill="{AMBER}"/>', [(0, 1, 0), (t, 0, .8), back]) for a, e, t in parts] + [rect(x - 4, y, bw + 8, 6, AMBER), b]
+        o += [fit(name, 15 if W < 400 else 18, bw + 8, 'Bold').at(cx, base + 28, WHITE, 'middle'), Word(f'{mb} MB', 17 if W < 400 else 22, 'Black').at(cx, base + 56, WHITE, 'middle'), Word(left, 17 if W < 400 else 22, 'Black').at(cx, base + 84, AMBER, 'middle')]
+    z = 14 if W != 460 else 15; o += [rect(0, base, W, 2, '#3a5a8e'), text(W / 2, H - 16, '白が起動中、黄が休眠中。窓 1 つが 1 MB', z, SOFT, 'middle')]
+    return page(st, W, H, *o)
+
+# ---- the first steps, on the real screen
+START = ['スタートメニューの|「Utatane」か、|通知領域の|鳥の|アイコンから|開く', 'フォルダの|ボタンから、|作業する|フォルダを|追加する', 'フォルダ名の|横の ＋ から、|使う|エージェントを|選ぶ']
+@fig('start', '1. スタートメニューの「Utatane」か、通知領域の鳥のアイコンから開く。2. 左上の検索欄の横にあるフォルダのボタンから、作業するフォルダを追加する。3. フォルダ名の横の ＋ から、使うエージェントを選ぶ。あわせて、実際の画面の左上。フォルダのボタンに 2、＋ に 3 の印が付いている')
+def start(tier, theme):
+    W, c, st = TIERS[tier], THEME[theme], Stage(12); side = W > 600; iw = {324: 324, 460: 380, 620: 290, 838: 380}[W]; q = iw / 272; ih = 216 * q; top = 46; o = []
+    o += [f'<image x="0" y="{top}" width="{iw}" height="{n(ih)}" href="data:image/webp;base64,{shot("pc.png", (0, 0, 544, 432), 760)}"/>', rect(0, top - 5, iw, 5, c['perch'])]
+    def tag(x, y, s): return rect(x - 12, y - 12, 24, 24, AMBER) + Word(s, 18, 'Black').at(x, y + 6.4, NAVY, 'middle')
+    for num, x, y, ty, t in (('2', 247, 22.5, top - 9, 1.6), ('3', 217, 167, top + 199 * q, 5.6)):
+        X, Y = x * q, top + y * q; ring = f'<rect x="{n(X - 17 * q)}" y="{n(Y - 15 * q)}" width="{n(34 * q)}" height="{n(30 * q)}" rx="6" fill="none" stroke="{AMBER}" stroke-width="3"/>'
+        o += [st.fade(ring, [(0, 1, 0)] + [v for i in range(3) for v in ((t + i * .8, .15, .25), (t + .4 + i * .8, 1, .25))]), tag(X, ty, num)]
+    a, z = 34, 190 * q; b = Bird(st, a, top - 5, 38, 'awake', -1, **tint(c)); b.wait(.4).blink().walk(z - a, 100).look(-18, .6).chirp(1).hop(0, 0, 8).walk(a - z, 80).face(-1).peck(1).blink(); o.append(b)
+    x, y = (iw + 30, top + 8) if side else (0, top + ih + 24); lines = []
+    for i, t in enumerate(START): body, e = para(x + 38, y + 17, t, 16 if side else 15.5, c['ink'], W - x - 40, 1.6); o += [tag(x + 12, y + 12, str(i + 1)), body]; y = max(y + (ih - 40) / 3 + 8, e - 4) if side else e + 2
+    return page(st, W, max(top + ih, y - 18), *o)
+
+# ---- to the one that flew first
+@fig('swemux', 'swe-mux。Utatane の手本にした、スマホでの使いやすさを突き詰めたターミナルマルチプレクサ。小さな鳥が、先を行く大きな鳥のもとへ飛んでいき、深くお辞儀をして戻る', href='https://github.com/jatoran/swe-mux')
+def swemux(tier, theme):
+    W, st = TIERS[tier], Stage(14); small = W < 600; H = 340 if small else 214; m = 20 if small else 30
+    hx, hy, hw = (W * .66, 262, 176) if small else (W * (.8 if W > 700 else .77), 124, 210 if W > 700 else 190); lx, ly, lw = (W * .2, 304, 88) if small else (W * (.57 if W > 700 else .53), 172, 96); big, s = 92 if small else 104, 44
+    o = [rect(0, 0, W, H, DAY), f'<circle cx="{n(hx + 34)}" cy="{n(hy - 48)}" r="{54 if small else 70 if W > 700 else 60}" fill="#ffe6ad"/>', st.move(cloud(lx - (60 if W != 620 else 24), ly - 74, .5 if W != 620 else .4), [(0, STILL, IO), (7, (16, 0), IO), (14, STILL, IO)]), rect(0, H - 18, W, 18, DUSK)]
+    o += [text(m, 44, 'Utatane の手本', 15, NAVY, weight=600), Word('swe-mux', 46 if small else 52, 'Black').at(m, 96, NAVY), *(text(m, 130 + i * 23, t, 15, NAVY, weight=600) for i, t in enumerate(('スマホでの使いやすさを突き詰めた、', 'ターミナルマルチプレクサ'))), arrow(W - 28, 28, 'out', NAVY)]
+    o += [rect(hx - hw / 2, hy, hw, 8, AMBER), rect(lx - lw / 2, ly, lw, 7, AMBER)]
+    lead = Bird(st, hx + 34, hy, big, 'awake', 1, body=NAVY, cut=WHITE, note=NAVY); kid = Bird(st, lx, ly, s, 'awake', -1, note=NAVY); dx, dy = hx - hw * .34 - lx, hy - ly
+    kid.wait(1.2).blink().look(14, .5).fly(dx, dy, 22, 1.2).wait(.4); t = kid.t; kid.to('r', -40, .5).wait(1).to('r', 8, .4); kid.wait(.6).blink().chirp(2).wait(1); kid.fly(-dx, -dy, 16, 1.2).face(-1).chirp(1)
+    lead.wait(.5).chirp(1).blink().at(t + .8).look(-14, .5).chirp(1).blink().at(t + 5.4).look(16, .5).blink()
+    return page(st, W, H, *o, lead, kid)
 
 # ---- to the phone: the wire is one's own, only the notice goes round by a cloud
 @fig('route', 'スマホとの接続。PC の Utatane 本体は 127.0.0.1 だけで待ち受け、スマホのブラウザとは自分の Tailscale の中の HTTPS でつながる。通知だけは暗号化して、Apple などの配信サーバーを通ってスマホに届く。鳥が電線の上をスマホのそばまで渡り、戻ってくる')

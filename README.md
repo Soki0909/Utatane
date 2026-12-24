@@ -6,7 +6,7 @@
 
 Utatane は、メモリ消費を抑えながら複数の AI コーディングエージェントを使うための Windows 用ターミナルマルチプレクサです。
 
-Claude Code、Codex、Antigravity の CLI を 1 つの画面に並べて動かせます。使っていないエージェントは自動で終了してメモリを空け、話しかければ会話の続きから再開します。同じ会話をスマホからも開き、返信や承認ができます。
+Claude Code、Codex、Antigravity の CLI を 1 画面に並べて動かせます。使っていないエージェントは自動で終了してメモリを空け、話しかければ会話の続きから再開します。同じ会話をスマホからも開き、返信や承認ができます。
 
 <p>
 <!-- github-readme-svg:b-go -->
@@ -18,10 +18,8 @@ Claude Code、Codex、Antigravity の CLI を 1 つの画面に並べて動か�
 <!-- github-readme-svg:roof -->
 <picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/roof-narrow-dark.svg"><img src="docs/readme/roof-narrow-light.svg" width="100%" align="absbottom" alt="画面の上を、起きている鳥が眠っている鳥のそばまで忍び足で歩き、戻っていく"></picture><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/roof-compact-dark.svg"><img src="docs/readme/roof-compact-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/roof-mid-dark.svg"><img src="docs/readme/roof-mid-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/roof-dark.svg"><img src="docs/readme/roof-light.svg" align="absbottom" alt=""></picture>
 <!-- /github-readme-svg -->
-<a href="docs/images/pc.png"><img src="docs/images/pc.png" width="100%" align="absbottom" alt="左で Claude が作業し、右の会話は休眠したまま最後の回答を見せている"></a>
+<a href="docs/images/pc.png"><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px)" srcset="docs/images/pc-small.png"><img src="docs/images/pc.png" width="100%" align="absbottom" alt="左で Claude が作業し、右の会話は休眠したまま最後の回答を見せている"></picture></a>
 </p>
-
-*A terminal multiplexer for Windows that runs Claude Code, Codex and Antigravity side by side while keeping memory use low. Idle agents are put to sleep, then pick up where they left off. The UI is in Japanese.*
 
 <p>
 <!-- github-readme-svg:toc-01 -->
@@ -62,11 +60,11 @@ Claude Code、Codex、Antigravity の CLI を 1 つの画面に並べて動か�
 <!-- /github-readme-svg -->
 </h3>
 
-終わったのに閉じられないエージェントが、いくつも開いたままになっていませんか？
+複数のエージェントに仕事を任せていると、終わったのに閉じられない会話が、いくつも開いたまま残ります。次の指示を待っているだけでも、1 つで 200〜400 MB のメモリを使います。かといって閉じると、あとで続きの会話を探して開き直すことになります。
 
-エージェントは次の指示を待っているだけでも 1 つで 200〜400 MB のメモリを使います。かといって閉じると、あとで続きの会話を探して開き直すことになります。
+けれども、会話そのものは各 CLI がファイルに残しています。それなら、**待っている間はプロセスだけを止めて、用があるときに続きから起こせばよい**。
 
-けれども、会話そのものは各 CLI がファイルに残しています。それなら、**待っている間はプロセスだけを止めて、用があるときに続きから起こせばよい**。エージェントのメモリ消費をとにかく抑えたくて、これを自動でする Utatane を作りました。
+自分の PC で毎日使うものだから、エージェントのメモリ消費をとにかく抑えたい。そう思って、自分がほしかったターミナルを作りました。それが Utatane です。
 
 名前は「うたた寝」から取りました。浅い眠りなので、声をかければすぐに起き、話の続きも覚えています。
 
@@ -90,7 +88,7 @@ Claude Code、Codex、Antigravity の CLI を 1 つの画面に並べて動か�
 <!-- /github-readme-svg -->
 </p>
 
-画面に出しているとき、作業中、回答待ち、裏でコマンドが動いているとき、書きかけの文があるときは休眠しません。
+画面に出しているとき、作業中、回答待ち、裏でコマンドを実行中、書きかけの文があるときは休眠しません。
 
 <h4><a id="away"></a>
 <!-- github-readme-svg:f-away -->
@@ -132,7 +130,7 @@ Utatane の外で始めた会話も、Codex と Antigravity のアプリで話�
 <!-- /github-readme-svg -->
 </p>
 
-費用は API 料金に当てはめた概算です。ほかのフォルダのエージェントに仕事を頼むときは、利用者の許可が必要です。
+費用は API 料金に当てはめた概算です。別のフォルダのエージェントに頼むときは、利用者の許可が必要です。
 
 <h3><a id="how"></a>
 <!-- github-readme-svg:h-how -->
@@ -184,7 +182,13 @@ PC の空きメモリが 1.5 GB を切ったときは、長く使っていない
 
 Codex は画面を閉じても、作業を共有サーバーの中で続けます。
 
-<sub>Core i7-1260P / 16 GB の PC で、会話 1 つと Utatane を合わせて測った値です（2026-12-23）。起動中は Claude が 229 MB、Antigravity が 297 MB、Codex が 374 MB でした。Codex は会話どうしで 1 つのサーバーを共有するため、画面を閉じた直後は約 330 MB が残り、60 秒後にサーバーも止まって 3〜4 MB になります。</sub>
+<p>
+<!-- github-readme-svg:usage -->
+<picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/usage-narrow-dark.svg"><img src="docs/readme/usage-narrow-light.svg" width="100%" align="absbottom" alt="CLI ごとのメモリ（会話 1 つと Utatane の合計）。Claude Code は起動中 229 MB、休眠中 3.3 MB。Antigravity は 297 MB と 3.2 MB。Codex は 374 MB と 3〜4 MB。窓 1 つが 1 MB の 3 棟のビルで、鳥が順に眠ると明かりが消える"></picture><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/usage-compact-dark.svg"><img src="docs/readme/usage-compact-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/usage-mid-dark.svg"><img src="docs/readme/usage-mid-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/usage-dark.svg"><img src="docs/readme/usage-light.svg" align="absbottom" alt=""></picture>
+<!-- /github-readme-svg -->
+</p>
+
+Core i7-1260P / 16 GB の PC で、会話 1 つと Utatane を合わせて測りました（2026-12-23）。Codex は会話どうしで 1 つのサーバーを共有するため、画面を閉じた直後は約 330 MB が残り、60 秒後にサーバーも止まります。
 
 <h4><a id="phone"></a>
 <!-- github-readme-svg:s-phone -->
@@ -303,9 +307,11 @@ cd Utatane
 <!-- /github-readme-svg -->
 </h4>
 
-1. スタートメニューの「Utatane」か、通知領域の鳥のアイコンから開く
-2. 左上の検索欄の横にあるフォルダのボタンから、作業するフォルダを追加する
-3. フォルダ名の横の ＋ から、使うエージェントを選ぶ
+<p>
+<!-- github-readme-svg:start -->
+<picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/start-narrow-dark.svg"><img src="docs/readme/start-narrow-light.svg" width="100%" align="absbottom" alt="1. スタートメニューの「Utatane」か、通知領域の鳥のアイコンから開く。2. 左上の検索欄の横にあるフォルダのボタンから、作業するフォルダを追加する。3. フォルダ名の横の ＋ から、使うエージェントを選ぶ。あわせて、実際の画面の左上。フォルダのボタンに 2、＋ に 3 の印が付いている"></picture><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/start-compact-dark.svg"><img src="docs/readme/start-compact-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/start-mid-dark.svg"><img src="docs/readme/start-mid-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/start-dark.svg"><img src="docs/readme/start-light.svg" align="absbottom" alt=""></picture>
+<!-- /github-readme-svg -->
+</p>
 
 あとはいつもどおり話しかけるだけです。休眠の操作は要りません。
 
@@ -335,7 +341,7 @@ Tailscale から HTTPS を有効にするよう案内されたら、それに従
 <!-- /github-readme-svg -->
 </h4>
 
-`git pull` してから、もう一度 `install.cmd` を実行します。会話は残りますが、作業中のエージェントは止まります。
+`git pull` のあと、もう一度 `install.cmd` を実行します。会話は残りますが、作業中のエージェントは止まります。
 
 <h4><a id="remove"></a>
 <!-- github-readme-svg:s-remove -->
@@ -374,11 +380,13 @@ Remove-Item "$([Environment]::GetFolderPath('Programs'))\Utatane.lnk"
 <!-- /github-readme-svg -->
 </h3>
 
-自分で毎日使うために作っています。使いやすさや動作の保証、要望への対応は約束できませんが、気に入ったら自由に使い、好きに直してください。作るにあたって、swe-mux を参考にしました。
+Utatane は、自分で使うために作っている個人のアプリです。使いやすさや動作の保証、要望への対応は約束できませんが、気に入ったら自由に使い、好きに直してください。
+
+複数のエージェントの端末を並べ、同じ端末をスマホからも開く。この使い方は swe-mux から学びました。機能を考えるときの手本にした、すばらしいアプリです。作者の jatoran さんを尊敬し、感謝しています。
 
 <p>
-<!-- github-readme-svg:b-swemux -->
-<a href="https://github.com/jatoran/swe-mux"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/b-swemux-dark.svg"><img src="docs/readme/b-swemux-light.svg" align="absbottom" alt="swe-mux"></picture></a>
+<!-- github-readme-svg:swemux -->
+<a href="https://github.com/jatoran/swe-mux"><picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/swemux-narrow-dark.svg"><img src="docs/readme/swemux-narrow-light.svg" width="100%" align="absbottom" alt="swe-mux。Utatane の手本にした、スマホでの使いやすさを突き詰めたターミナルマルチプレクサ。小さな鳥が、先を行く大きな鳥のもとへ飛んでいき、深くお辞儀をして戻る"></picture></a><a href="https://github.com/jatoran/swe-mux"><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/swemux-compact-dark.svg"><img src="docs/readme/swemux-compact-light.svg" width="100%" align="absbottom" alt=""></picture></a><a href="https://github.com/jatoran/swe-mux"><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/swemux-mid-dark.svg"><img src="docs/readme/swemux-mid-light.svg" width="100%" align="absbottom" alt=""></picture></a><a href="https://github.com/jatoran/swe-mux"><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/swemux-dark.svg"><img src="docs/readme/swemux-light.svg" align="absbottom" alt=""></picture></a>
 <!-- /github-readme-svg -->
 </p>
 
@@ -420,4 +428,4 @@ Remove-Item "$([Environment]::GetFolderPath('Programs'))\Utatane.lnk"
 <!-- /github-readme-svg -->
 </p>
 
-<sub>スクリーンショットの会話と数値は、撮影用の作り物です。Claude Code、Codex、Antigravity は各社の製品で、Utatane は各社と関係のない個人のアプリです。</sub>
+<sub>スクリーンショットの会話と数値は撮影用の作り物です。Claude Code、Codex、Antigravity は各社の製品で、Utatane は各社とは無関係の個人アプリです。</sub>
