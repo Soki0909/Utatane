@@ -98,15 +98,24 @@ fn same_folder(a: &str, b: &Path) -> bool {
 }
 
 /// Folders to start in without the question whether to trust them, the way Codex
-/// writes them: those the user added, if they agreed to it.
-///
-/// Codex applies each to the folder itself or, if it is the top of a repository, to that
-/// repository. A drive or a home could then stand for everything below, so these stay
-/// questions, and so does what the user told Codex not to trust.
+/// writes them, if the user agreed to it.
 fn trusted(app: &App) -> Vec<String> {
     if !app.home.options.lock().unwrap().consent {
         return vec![];
     }
+    let mut v: Vec<_> = trustable(app).iter().map(|f| key(f)).collect();
+    v.sort();
+    v.dedup();
+    v
+}
+
+/// The folders that agreeing is about: those the user added. They are shown before the
+/// user agrees, for an older list does not say which were added.
+///
+/// Codex applies each to the folder itself or, if it is the top of a repository, to that
+/// repository. A drive or a home could then stand for everything below, so these stay
+/// questions, and so does what the user told Codex not to trust.
+pub fn trustable(app: &App) -> Vec<String> {
     let home = std::env::var_os("USERPROFILE").map(PathBuf::from).unwrap_or_default();
     let config = std::env::var_os("CODEX_HOME").map_or_else(|| home.join(".codex"), PathBuf::from).join("config.toml");
     let refused = match std::fs::read_to_string(config) {
@@ -116,10 +125,8 @@ fn trusted(app: &App) -> Vec<String> {
         Err(_) => return vec![],
     };
     let all = app.projects.lock().unwrap();
-    let mut v: Vec<_> = all.iter().filter(|p| p.added).map(|p| key(&p.root.to_string_lossy())).filter(|k| may_trust(k, &key(&home.to_string_lossy()), &refused)).collect();
-    v.sort();
-    v.dedup();
-    v
+    let home = key(&home.to_string_lossy());
+    all.iter().filter(|p| p.added).map(|p| p.root.to_string_lossy().into_owned()).filter(|f| may_trust(&key(f), &home, &refused)).collect()
 }
 
 /// Codex compares them in lower case on Windows.

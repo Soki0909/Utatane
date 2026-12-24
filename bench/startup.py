@@ -138,9 +138,12 @@ async def main():
             async with h.get("/api/options") as r:
                 o = await r.json()
             check("it is off until the user agrees", o["consent"] is False)
-            await h.post("/api/options", json={"consent": True, "status_line": True, "args": {}})
             for f in (home, tmp / "n", Path(tmp.anchor)):
                 await do(do="add_project", root=str(f))
+            async with h.get("/api/options") as r:
+                folders = (await r.json())["folders"]
+            check("the folders it is about are shown before that", folders == [str(tmp / "a")], folders)
+            await h.post("/api/options", json={"consent": True, "status_line": True, "args": {}})
             before = len(log("trust"))
             a = await start(tmp / "a")
             await do(do="queue", id=a, text="PEAR")

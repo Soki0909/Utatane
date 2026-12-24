@@ -186,6 +186,7 @@ pub async fn picture(Ax(app): S, b: Bytes) -> Response {
 pub async fn options_get(Ax(app): S) -> Response {
     let mut o = serde_json::to_value(&*app.home.options.lock().unwrap()).unwrap();
     o["codex"] = serde_json::to_value(crate::codex::updated(&app)).unwrap();
+    o["folders"] = crate::codex::trustable(&app).into();
     Json(o).into_response()
 }
 

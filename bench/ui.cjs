@@ -181,6 +181,8 @@ delete env.CODEX_HOME
     await g.keyboard.press('Control+C')
     await g.click('#setup'); await g.click('dialog button:has-text("起動オプション")'); await g.waitForSelector('dialog textarea')
     const consent = g.locator('dialog label:has-text("Codexの起動時の質問") input'); check('nothing is agreed to beforehand', !await consent.isChecked())
+    await g.click('dialog summary'); const folders = await g.locator('dialog details div').allTextContents()
+    check('the folders it is about can be seen first', folders.length > 0 && roots.every(r => folders.includes(r)), folders.join())
     await consent.check(); await g.screenshot({ path: path.join(out, 'options.png') }); await consent.uncheck(); await g.fill('dialog textarea >> nth=0', '--model\nopus'); await g.click('dialog .go'); await g.waitForTimeout(300)
     check('launch options are kept', JSON.parse(fs.readFileSync(path.join(tmp, 'data/settings.json'))).args.claude.join() === '--model,opus' && JSON.parse(fs.readFileSync(path.join(tmp, 'data/settings.json'))).consent === false)
     await g.click('#panel nav [aria-label="予約"]'); check('a shell takes no messages', await g.locator('#panel form').count() === 0)

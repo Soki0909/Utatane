@@ -503,7 +503,8 @@ const launch = run(async () => {
       run(async () => { await api('/options', { status_line: line.checked, consent: consent.checked, args: Object.fromEntries(f.map(([k, t]) => [k, t.value.split('\n').map(x => x.trim()).filter(Boolean)]).filter(([, a]) => a.length)) }); say('次に起動するセッションから使います') })()
     } }, el('p', { cls: 'dim', textContent: '起動時に渡す引数を1行に1つずつ書きます。' }), ...f.map(([k, t]) => el('label', {}, KIND[k], t)),
       el('label', { cls: 'check' }, line, 'Claudeの下に残り枠を表示する（残り枠の取得に必要）'),
-      el('label', { cls: 'check' }, consent, 'Codexの起動時の質問（追加したフォルダの信頼、更新）を許可する'), ...last ? [el('p', { cls: 'dim', textContent: last })] : [], el('footer', {}, el('button', { type: 'button', textContent: 'やめる', onclick: close }), el('button', { cls: 'go', textContent: '保存' })))]
+      el('label', { cls: 'check' }, consent, 'Codexの起動時の質問（追加したフォルダの信頼、更新）を許可する'),
+      el('details', {}, el('summary', { textContent: `信頼するフォルダ（${o.folders.length}）` }), ...o.folders.map(x => el('div', { textContent: x }))), ...last ? [el('p', { cls: 'dim', textContent: last })] : [], el('footer', {}, el('button', { type: 'button', textContent: 'やめる', onclick: close }), el('button', { cls: 'go', textContent: '保存' })))]
   })
 })
 $('setup').onclick = () => menu('設定', [
