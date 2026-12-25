@@ -259,6 +259,7 @@ for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || ke
     await g.click('#list .row:has-text("ママレードの話")'); await g.waitForSelector('.pane.on .say')
     check('looking at one that sleeps shows its last answer and wakes nothing', woken === 0 && (await g.innerText('.pane.on .say')).includes('MARMALADE'))
     check('and the bird sleeps there, hidden from readers', await g.locator('.pane.on .none > .bird[aria-hidden=true]').count() === 1 && (await g.locator('.pane.on .bird').boundingBox()).width > 24)
+    const nap = g.locator('#list .row:has-text("ママレードの話") .dot'); check('a small one marks it in the list, by name', await nap.getAttribute('title') === '休眠' && await nap.locator('[href="#i-doze"]').count() === 1 && await g.locator('.pane.on > header .asleep').count() === 1)
     await g.click('.pane.on .go'); await g.waitForTimeout(300); check('its button does', woken === 1)
     await g.click('#last'); await g.waitForSelector('#last [href="#i-check"]')
     const last = await g.evaluate(() => navigator.clipboard.readText())

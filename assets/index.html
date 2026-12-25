@@ -40,8 +40,10 @@ input,textarea{width:100%;padding:8px 10px;border:1px solid var(--line);border-r
 .dot{width:9px;height:9px;border-radius:50%;flex:none;border:2px solid var(--dim)}
 .idle{background:var(--green);border-color:var(--green)}.working{border-color:var(--blue);background:conic-gradient(var(--blue) 60%,transparent 0)}
 .waiting{background:var(--amber);border-color:var(--amber);box-shadow:0 0 0 3px #f0b45a40}.exited{border-color:var(--red);border-radius:0}
+/* As wide as the icons, on the middle line of the dots, and fainter than what wants attention. */
+.asleep{width:16px;height:16px;margin:0 -4px 0 -3px;border:0;border-radius:0;color:var(--dim);opacity:.7}.asleep .icon{width:16px;height:16px}
 #main{flex:1;min-width:0;display:flex;flex-direction:column}
-#bar .cut{padding:0 4px}#bar>.dot{margin-left:6px}#bar button:disabled{opacity:.3}
+#bar .cut{padding:0 4px}#bar>.dot{margin-left:6px}#bar>.asleep{margin-left:3px}#bar button:disabled{opacity:.3}
 #menu{display:none;position:relative}#menu.ask:after{content:"";position:absolute;top:9px;right:8px;width:9px;height:9px;border-radius:50%;background:var(--amber)}
 #ask{display:none;margin:0 8px 8px;padding:10px 12px;border:1px solid var(--amber);border-radius:8px;background:#f0b45a14}
 #ask p{margin:0 0 8px;max-height:9em;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-family:"Cascadia Mono","BIZ UDGothic",Menlo,monospace;font-size:13px}
@@ -120,7 +122,7 @@ details{color:var(--dim)}details div{overflow-wrap:anywhere;padding:2px 0 2px 14
 <symbol id=i-archive viewBox="0 0 24 24"><path d="M3 5h18v4H3zM5 9v11h14V9M10 13h4"/></symbol>
 <symbol id=i-restore viewBox="0 0 24 24"><path d="M3 5h18v4H3zM5 9v11h14V9M12 17v-5M9.5 14 12 11.5l2.5 2.5"/></symbol>
 <symbol id=i-name viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19z"/></symbol>
-<symbol id=i-moon viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4 7 7 0 0 0 20 14.5z"/></symbol>
+<symbol id=i-doze viewBox="0 0 24 24"><path d="M5.5 11c0-4.5 3-7.25 7-7.25 3.6 0 5.7 1.75 6.6 4.5.8 2.5 2 5 3.4 7.5h-11c-3.7 0-6-1.75-6-4.75zM5.6 9.2 2 11.5l3.8 1.7M8.4 9.3q1.7 2.2 3.4 0M11 20.25h10"/></symbol>
 <symbol id=i-bird viewBox="26 92 448 352"><path d="M98 208 34 246 98 278ZM192 384h272v48H192z" fill="#ffb84d"/><path d="M82 248C82 158 146 96 232 96 310 96 354 140 376 200 394 250 426 304 466 352H214C134 352 82 312 82 248Z" fill="#f4f7fb"/><path d="M246 186 326 250 246 314" stroke="currentColor" stroke-width="44"/><path d="M120 212Q148 246 176 212" stroke="currentColor" stroke-width="20"/></symbol>
 <symbol id=i-play viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></symbol>
 <symbol id=i-stop viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></symbol>
