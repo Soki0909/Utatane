@@ -39,6 +39,13 @@ async function api(path, body) {
 }
 const run = f => async (...a) => { try { await f(...a) } catch (e) { say(e.message) } }
 const command = c => api('/do', c)
+// Starting one agy may disturb another at its work, so then the user decides.
+const boot = async (path, body, then) => {
+  try { await then(await api(path, body)) } catch (e) {
+    if (e.status !== 423) throw e
+    say(''); confirm(e.message, '今起動すると、その作業が乱れることがあります。', 'それでも開く', () => boot(path, { ...body, beside: true }, then))
+  }
+}
 const by = id => S.sessions.find(s => s.id === id)
 const project = id => S.projects.find(p => p.id === id)
 const state = s => s.state === 'live' ? s.doing : s.state
@@ -201,7 +208,7 @@ const open = run(async (id, wake) => {
   document.body.classList.remove('open')
   show(id)
   side()
-  if (wake && by(id)?.state !== 'live') { say('再開しています…', 0); await api(`/s/${id}/wake`, {}); say('') }
+  if (wake && by(id)?.state !== 'live') { say('再開しています…', 0); await boot(`/s/${id}/wake`, {}, () => say('')) }
   if (!phone.matches) panes.get(id)?.term?.focus()
 })
 function split(d, id) {
@@ -331,16 +338,12 @@ const shelve = run(async (h, archived) => { await command({ do: 'archive', conve
 const renamePast = (h, then) => text('会話の名前（空なら自動の題名）', h.title, async name => { await command({ do: 'rename_past', conversation: h.id, name }); await recall(true); then?.() })
 const resume = run(async (h, anyway = false) => {
   say('再開しています…', 0)
-  let s
-  try { s = await api('/s', { kind: h.kind, project: h.project, cwd: h.cwd, conversation: h.id, title: h.title, anyway }) } catch (e) {
+  try { await boot('/s', { kind: h.kind, project: h.project, cwd: h.cwd, conversation: h.id, title: h.title, anyway }, s => { say(''); if (!by(s.id)) S.sessions.push(s); open(s.id) }) } catch (e) {
     say('')
     if (e.status === 409) return confirm(e.message, '両方で続けると、会話が混ざることがあります。', 'それでも開く', () => resume(h, true))
     if (e.status === 410) await peruse(h)
     throw e
   }
-  say('')
-  if (!by(s.id)) S.sessions.push(s)
-  open(s.id)
 })
 const peruse = async h => { document.body.classList.remove('open'); (await opened()).read(h) }
 const pastMenu = h => menu(h.title, [['play', '再開', () => resume(h)], ['talk', '読む', () => peruse(h)], ['name', '名前を変える', () => renamePast(h)],
@@ -373,7 +376,7 @@ function corner() {
     ...LEFT.flatMap(k => [el('span', { title: `${KIND[k]}の残り` }, kind(k)), cell(S.quota[k], '5時間'), cell(S.quota[k], '週')]))
   const n = S.sessions.filter(s => s.state === 'live').length, gb = mb => mb < 1000 ? `${mb} MB` : `${(mb / 1024).toFixed(1)} GB`
   const item = (i, v, title = '') => el('span', { title }, icon(i), v)
-  $('pc').replaceChildren(item('run', `${n}`, '起動中のセッション'), item('cpu', pc ? `${pc.cpu}%` : '…', 'CPU（このPC全体）'), item('ram', pc ? gb(pc.core + pc.codex + Object.values(pc.sessions).reduce((a, b) => a + b, 0)) : '…', pc ? `メモリ（Utataneとエージェントの合計）。PCの空き ${gb(pc.free)}` : ''))
+  $('pc').replaceChildren(item('run', `${n}`, '起動中のセッション'), item('cpu', pc ? `${pc.cpu}%` : '…', 'CPU（このPC全体）'), item('ram', pc ? gb(pc.core + pc.codex + (pc.window ?? 0) + Object.values(pc.sessions).reduce((a, b) => a + b, 0)) : '…', pc ? `PCのメモリ確保量（Utatane・PCの窓・エージェント）。PCの空き ${gb(pc.free)}` : ''))
 }
 async function measure() {
   // On a phone only while the list is open.
@@ -421,10 +424,7 @@ function create(id = by(focus)?.project ?? S.projects.find(p => !p.hidden)?.id) 
 }
 const starts = (id, then) => Object.entries(KIND).map(([kind, t]) => [kind, t, async () => {
   say('起動しています…', 0)
-  const s = await api('/s', { kind, project: id })
-  say('')
-  if (!by(s.id)) S.sessions.push(s)
-  then(s.id)
+  await boot('/s', { kind, project: id }, s => { say(''); if (!by(s.id)) S.sessions.push(s); then(s.id) })
 }])
 // Beside the session in view: another that is open, or a new one.
 function beside(d) {
@@ -495,12 +495,16 @@ const launch = run(async () => {
   const o = await api('/options')
   dialog('起動オプション', close => {
     const f = Object.keys(LAUNCH).map(k => [k, el('textarea', { rows: 2, placeholder: LAUNCH[k].replace(' ', '\n'), value: (o.args[k] ?? []).join('\n'), ariaLabel: KIND[k] })])
-    const line = el('input', { type: 'checkbox', checked: o.status_line })
+    const line = el('input', { type: 'checkbox', checked: o.status_line }), consent = el('input', { type: 'checkbox', checked: o.consent })
+    const u = o.codex, day = new Date(u.at * 1000).toLocaleDateString('ja-JP', { month: 'numeric', day: 'numeric' })
+    const last = u.failed ? `更新に失敗（${day}）: ${u.failed}` : u.to ? `前回の更新（${day}）: ${u.from} → ${u.to}` : ''
     return [el('form', { onsubmit: e => {
       e.preventDefault(); close()
-      run(async () => { await api('/options', { status_line: line.checked, args: Object.fromEntries(f.map(([k, t]) => [k, t.value.split('\n').map(x => x.trim()).filter(Boolean)]).filter(([, a]) => a.length)) }); say('次に起動するセッションから使います') })()
+      run(async () => { await api('/options', { status_line: line.checked, consent: consent.checked, args: Object.fromEntries(f.map(([k, t]) => [k, t.value.split('\n').map(x => x.trim()).filter(Boolean)]).filter(([, a]) => a.length)) }); say('次に起動するセッションから使います') })()
     } }, el('p', { cls: 'dim', textContent: '起動時に渡す引数を1行に1つずつ書きます。' }), ...f.map(([k, t]) => el('label', {}, KIND[k], t)),
-      el('label', { cls: 'check' }, line, 'Claudeの下に残り枠を表示する（残り枠の取得に必要）'), el('footer', {}, el('button', { type: 'button', textContent: 'やめる', onclick: close }), el('button', { cls: 'go', textContent: '保存' })))]
+      el('label', { cls: 'check' }, line, 'Claudeの下に残り枠を表示する（残り枠の取得に必要）'),
+      el('label', { cls: 'check' }, consent, 'Codexの起動時の質問（追加したフォルダの信頼、更新）を許可する'),
+      el('details', {}, el('summary', { textContent: `信頼するフォルダ（${o.folders.length}）` }), ...o.folders.map(x => el('div', { textContent: x }))), ...last ? [el('p', { cls: 'dim', textContent: last })] : [], el('footer', {}, el('button', { type: 'button', textContent: 'やめる', onclick: close }), el('button', { cls: 'go', textContent: '保存' })))]
   })
 })
 $('setup').onclick = () => menu('設定', [
@@ -525,11 +529,11 @@ $('send').onsubmit = e => {
   e.preventDefault()
   const t = draft.value, id = focus
   const s = by(id)
-  if (s && s.state !== 'live' && s.kind !== 'shell') return t && run(async () => {
+  if (s && (s.state !== 'live' || s.hosted) && s.kind !== 'shell') return t && run(async () => {
     await command({ do: 'queue', id, text: t })
     if (store[`draft${id}`] === t) delete store[`draft${id}`]
     if (focus === id && draft.value === t) draft.value = ''
-    say('起こして送ります')
+    say(s.hosted ? '終わったら送ります' : '起こして送ります')
   })()
   if (t && !input(t.includes('\n') ? `\x1b[200~${t}\x1b[201~` : t)) return
   draft.value = ''; delete store[`draft${id}`]

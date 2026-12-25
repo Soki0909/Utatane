@@ -3,6 +3,7 @@
 use crate::session::{hex, missing, random, Doing, Job, Kind, Res};
 use crate::store::App;
 use futures_util::{SinkExt, StreamExt};
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -27,6 +28,8 @@ pub struct Hub {
     busy: Mutex<HashMap<String, Doing>>,
     job: Mutex<std::sync::Weak<Job>>,
     out: Mutex<Option<tokio::sync::mpsc::UnboundedSender<Value>>>,
+    /// The folders the running server was told to trust.
+    trusted: Mutex<Vec<String>>,
 }
 
 /// What a screen needs to join.
@@ -94,7 +97,87 @@ fn same_folder(a: &str, b: &Path) -> bool {
     n(a) == n(&b.to_string_lossy())
 }
 
+/// Folders to start in without the question whether to trust them, the way Codex
+/// writes them, if the user agreed to it.
+fn trusted(app: &App) -> Vec<String> {
+    if !app.home.options.lock().unwrap().consent {
+        return vec![];
+    }
+    let mut v: Vec<_> = trustable(app).iter().map(|f| key(f)).collect();
+    v.sort();
+    v.dedup();
+    v
+}
+
+/// The folders that agreeing is about: those the user added. They are shown before the
+/// user agrees, for an older list does not say which were added.
+///
+/// Codex applies each to the folder itself or, if it is the top of a repository, to that
+/// repository. A drive or a home could then stand for everything below, so these stay
+/// questions, and so does what the user told Codex not to trust.
+pub fn trustable(app: &App) -> Vec<String> {
+    let home = std::env::var_os("USERPROFILE").map(PathBuf::from).unwrap_or_default();
+    let config = std::env::var_os("CODEX_HOME").map_or_else(|| home.join(".codex"), PathBuf::from).join("config.toml");
+    let refused = match std::fs::read_to_string(config) {
+        Ok(t) => refused(&t),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => vec![],
+        // It may hold a no that we cannot see.
+        Err(_) => return vec![],
+    };
+    let all = app.projects.lock().unwrap();
+    let home = key(&home.to_string_lossy());
+    all.iter().filter(|p| p.added).map(|p| p.root.to_string_lossy().into_owned()).filter(|f| may_trust(&key(f), &home, &refused)).collect()
+}
+
+/// Codex compares them in lower case on Windows.
+fn key(folder: &str) -> String {
+    let k = folder.trim_start_matches(r"\\?\").replace('/', "\\").to_ascii_lowercase();
+    k.trim_end_matches('\\').to_string()
+}
+
+fn may_trust(folder: &str, home: &str, refused: &[String]) -> bool {
+    let within = |inner: &str, outer: &str| inner.strip_prefix(outer).is_some_and(|r| r.is_empty() || r.starts_with('\\'));
+    // A drive has lost its backslash here, and a share is \\server\name.
+    let deep = folder.trim_start_matches('\\').matches('\\').count() > usize::from(folder.starts_with('\\'));
+    deep && !within(home, folder) && !refused.iter().any(|r| within(folder, r))
+}
+
+/// What Codex's settings mark as `untrusted`. Only the names of folders are kept.
+fn refused(config: &str) -> Vec<String> {
+    let mut last: Option<String> = None;
+    let mut all = vec![];
+    for l in config.lines().map(str::trim).filter(|l| !l.starts_with('#')) {
+        if l.starts_with('[') {
+            last = None;
+        }
+        // `[projects."C:\\x"]`, `projects.'C:\x'.trust_level = …`, or one line for all.
+        for part in l.split_inclusive(['}', ',']) {
+            if let Some((q, at)) = part.find(['"', '\'']).map(|i| (part.as_bytes()[i] as char, i)) {
+                let name = part[at + 1..].split(q).next().unwrap_or("");
+                if name.contains(['\\', '/']) {
+                    last = Some(key(&if q == '"' { name.replace("\\\\", "\\") } else { name.into() }));
+                }
+            }
+            if part.contains("trust_level") && part.contains("untrusted") {
+                all.extend(last.clone());
+            }
+        }
+    }
+    all
+}
+
 pub async fn ensure(app: &Arc<App>) -> Res<Address> {
+    // A server learns whom to trust only when it starts. One that nobody uses makes way.
+    for _ in 0..50 {
+        if app.codex.up.lock().await.is_none() || needed(app) || *app.codex.trusted.lock().unwrap() == trusted(app) {
+            break;
+        }
+        if let Some(j) = app.codex.job.lock().unwrap().upgrade() {
+            j.kill();
+        }
+        // `keep` sees it end.
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
     let mut up = app.codex.up.lock().await;
     if up.is_none() {
         let port = std::net::TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).map_err(|e| e.to_string())?.port();
@@ -116,6 +199,13 @@ async fn serve(app: &Arc<App>, u: &Up) -> Res<(Arc<Job>, Socket)> {
     for n in app.door.names() {
         c.arg("-c").arg(format!("mcp_servers.{n}={{url=\"http://127.0.0.1:{}/mcp/{n}\",bearer_token_env_var=\"UTATANE_MCP_TOKEN\"}}", app.port));
     }
+    let folders = trusted(app);
+    if !folders.is_empty() {
+        // For this process only. The user's own settings stay as they are.
+        let all: Vec<_> = folders.iter().map(|f| format!("{}={{trust_level=\"trusted\"}}", json!(f))).collect();
+        c.arg("-c").arg(format!("projects={{{}}}", all.join(",")));
+    }
+    *app.codex.trusted.lock().unwrap() = folders;
     let port = app.port;
     // Our own tools ask the user themselves where that is due.
     c.arg("-c").arg(format!("mcp_servers.utatane={{url=\"http://127.0.0.1:{port}/mcp/utatane\",bearer_token_env_var=\"UTATANE_MCP_TOKEN\",default_tools_approval_mode=\"approve\"}}"));
@@ -290,5 +380,105 @@ fn adopt(app: &App, t: &Value) {
         if let Some(d) = app.codex.busy.lock().unwrap().get(id) {
             s.does(*d, 0);
         }
+    }
+}
+
+/// How the last update went, in `codex.json`.
+#[derive(Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Updated {
+    /// Seconds since 1970.
+    at: u64,
+    from: String,
+    /// Empty if it failed.
+    to: String,
+    failed: String,
+}
+
+pub fn updated(app: &App) -> Updated {
+    std::fs::read(app.data.join("codex.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+/// For those who agreed: once a day, while no Codex runs, Codex's own `codex update`.
+/// The other two update themselves and do not ask.
+pub async fn update(app: Arc<App>) {
+    loop {
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        let last = updated(&app);
+        if !app.home.options.lock().unwrap().consent || crate::quota::now() < last.at + 86400 {
+            continue;
+        }
+        // Held, so that no session starts on a program that is being replaced.
+        let Ok(up) = app.codex.up.try_lock() else { continue };
+        let program = program();
+        // Windows lets nobody write to a program that runs, perhaps outside of here.
+        if up.is_some() || needed(&app) || std::fs::OpenOptions::new().write(true).open(&program).is_err() {
+            continue;
+        }
+        let Ok(from) = run(&program, "--version", 30).await else { continue };
+        // The user went back to it, and so stays there.
+        if !last.to.is_empty() && last.from == from {
+            continue;
+        }
+        let r = run(&crate::mcp::resolve("codex"), "update", 600).await;
+        let to = run(&self::program(), "--version", 30).await;
+        let mut now = Updated { at: crate::quota::now(), ..last };
+        match (r, to) {
+            (_, Err(e)) => (now.from, now.to, now.failed) = (from, String::new(), format!("起動できません: {e}")),
+            (Err(e), Ok(v)) if v == from => now.failed = e,
+            (_, Ok(to)) => {
+                now.failed.clear();
+                if to != from {
+                    (now.from, now.to) = (from, to);
+                }
+            }
+        }
+        crate::log(&format!("codex update: {} -> {} {}", now.from, now.to, now.failed));
+        if let Err(e) = crate::store::replace(&app.data.join("codex.json"), &serde_json::to_vec(&now).unwrap()) {
+            crate::log(&format!("codex.json: {e}"));
+        }
+        drop(up);
+    }
+}
+
+/// Its last line, or why it failed.
+async fn run(program: &Path, arg: &str, secs: u64) -> Res<String> {
+    let mut c = tokio::process::Command::new(program);
+    c.arg(arg).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
+    c.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW).kill_on_drop(true);
+    let child = c.spawn().map_err(|e| e.to_string())?;
+    // It works through others, which must not outlive it.
+    let _job = child.id().map(Job::holding);
+    let out = tokio::time::timeout(Duration::from_secs(secs), child.wait_with_output()).await.map_err(|_| "時間内に終わりませんでした")?.map_err(|e| e.to_string())?;
+    let last = |b: &[u8]| String::from_utf8_lossy(b).lines().map(str::trim).rfind(|l| !l.is_empty()).unwrap_or("").chars().take(200).collect::<String>();
+    if out.status.success() { Ok(last(&out.stdout)) } else { Err(format!("{} {}", out.status, last(&out.stderr))) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_folder_of_its_own_is_trusted() {
+        let ok = |f: &str| may_trust(&key(f), r"c:\users\me", &[r"c:\work\no".to_string()]);
+        assert!(ok(r"C:\Users\me\app") && ok(r"C:\work\nothing\") && ok("D:/code/x") && ok(r"\\server\share\x"));
+        assert!(!ok(r"C:\") && !ok(r"C:\Users") && !ok(r"C:\Users\Me") && !ok(r"D:\") && !ok(r"\\server\share"));
+        assert!(!ok(r"C:\work\no") && !ok(r"C:\work\NO\deep"));
+    }
+
+    #[test]
+    fn a_no_to_codex_is_found_however_it_is_written() {
+        let t = r#"
+model = "x"
+[projects."C:\\a"]
+trust_level = "trusted"
+[projects.'C:\b']
+trust_level = "untrusted" # mine
+[other]
+trust_level = "untrusted"
+"#;
+        assert_eq!(refused(t), [r"c:\b"]);
+        assert_eq!(refused(r#"projects."C:\\C".trust_level = "untrusted""#), [r"c:\c"]);
+        assert_eq!(refused(r#"projects = { "C:\\d" = { trust_level = "trusted" }, 'C:\e' = { trust_level = "untrusted" } }"#), [r"c:\e"]);
     }
 }

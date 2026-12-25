@@ -4,12 +4,13 @@ use crate::osc::{self, Osc};
 use crate::ring::{Read, Ring};
 use portable_pty::{native_pty_system, CommandBuilder, MasterPty, PtySize};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 use std::io::{Read as _, Write as _};
 use std::path::PathBuf;
 use std::sync::mpsc::{sync_channel, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
-use tokio::sync::watch;
+use tokio::sync::{mpsc::UnboundedSender, watch};
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
 use windows_sys::Win32::System::{JobObjects::*, Threading::*};
 
@@ -69,13 +70,18 @@ pub enum State {
 
 struct Live {
     input: SyncSender<Vec<u8>>,
-    master: Box<dyn MasterPty + Send>,
+    /// None without a terminal, as agy is while a message of ours is worked on.
+    master: Option<Box<dyn MasterPty + Send>>,
     job: Job,
 }
 
 struct Inner {
     state: State,
     live: Option<Live>,
+    /// agy at work on a message of ours, over ACP and with no screen of its own.
+    hosted: Option<UnboundedSender<Say>>,
+    /// When its process was last seen to end, in seconds since 1970.
+    ended: u64,
     size: PtySize,
     last_output: Instant,
     /// The CLI's own conversation id. It changes on `/clear` and `/new`.
@@ -112,6 +118,15 @@ struct Inner {
     /// The CLI has said that it takes messages. Until then it may be asking whether
     /// to trust the folder, which nobody may answer for the user.
     ready: bool,
+    /// It ended by itself before it took messages, so the user may have said no.
+    refused: bool,
+}
+
+/// What the user tells an agy that has no screen.
+pub enum Say {
+    /// To the request with this id.
+    Answer(serde_json::Value, bool),
+    Stop,
 }
 
 /// What a session's process is told about the core.
@@ -123,7 +138,10 @@ pub struct Home {
     pub options: Mutex<Options>,
     /// Moves whenever anything a page shows has changed.
     pub changed: watch::Sender<u64>,
-    pub events: tokio::sync::mpsc::UnboundedSender<(u32, Happened)>,
+    pub events: UnboundedSender<(u32, Happened)>,
+    /// Folders where agy's own screen has opened, past its question whether to trust
+    /// them. Without a screen it does not ask, so elsewhere it is not started that way.
+    pub trusted: Mutex<BTreeSet<PathBuf>>,
 }
 
 /// What the user chose, in `settings.json`.
@@ -132,13 +150,16 @@ pub struct Home {
 pub struct Options {
     /// Ours takes the place of Claude's status line in sessions started here.
     pub status_line: bool,
+    /// Codex need not ask, when it starts, whether to trust a folder the user added as a
+    /// Project, or whether to update. Off until the user agrees, once.
+    pub consent: bool,
     /// Extra arguments for each CLI, such as a model or a permission mode.
     pub args: std::collections::HashMap<Kind, Vec<String>>,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Self { status_line: true, args: Default::default() }
+        Self { status_line: true, consent: false, args: Default::default() }
     }
 }
 
@@ -191,6 +212,8 @@ pub struct Info {
     pub background: usize,
     pub ask: Option<Ask>,
     conversation: Option<String>,
+    /// No screen to type into for now; what is sent waits in the queue.
+    hosted: bool,
     quiet_s: u64,
     answered: u64,
 }
@@ -207,6 +230,14 @@ fn installed(exe: &str) -> Res<()> {
     let there = |d: PathBuf| d.join(exe).symlink_metadata().is_ok();
     let found = c.get_env("PATH").is_some_and(|p| std::env::split_paths(p).any(there));
     found.then_some(()).ok_or_else(|| missing(exe))
+}
+
+/// Where agy is, for its screen and for our messages alike.
+pub fn agy() -> Res<PathBuf> {
+    let c = CommandBuilder::new("agy.exe");
+    let paths = [std::env::var_os("PATH"), c.get_env("PATH").map(|p| p.to_os_string())];
+    let all: Vec<PathBuf> = paths.iter().flatten().flat_map(|p| std::env::split_paths(p).collect::<Vec<_>>()).collect();
+    all.into_iter().map(|d| d.join("agy.exe")).find(|f| f.symlink_metadata().is_ok()).ok_or_else(|| missing("agy.exe"))
 }
 
 /// A user may have only some of the three.
@@ -267,6 +298,13 @@ impl Home {
 }
 
 impl Inner {
+    /// The CLI takes messages, so whatever it asked before that is answered.
+    fn opened(&mut self) {
+        if !std::mem::replace(&mut self.ready, true) && self.ask.take().is_some() {
+            self.doing = Doing::Idle;
+        }
+    }
+
     fn set(&mut self, d: Doing, background: usize) {
         self.turns += u32::from(d == Doing::Working && self.doing != Doing::Working);
         self.doing = d;
@@ -281,8 +319,10 @@ impl Inner {
 }
 
 impl Session {
-    /// `old` is a conversation to go on with, and its title.
-    pub fn start(id: u32, project: u32, kind: Kind, cwd: PathBuf, old: Option<(String, String)>, ring_cap: usize, home: Arc<Home>, codex: Option<Address>) -> Res<Arc<Self>> {
+    /// `old` is a conversation to go on with, and its title. `later`: its first
+    /// message starts it.
+    #[allow(clippy::too_many_arguments)]
+    pub fn start(id: u32, project: u32, kind: Kind, cwd: PathBuf, old: Option<(String, String)>, ring_cap: usize, home: Arc<Home>, codex: Option<Address>, later: bool) -> Res<Arc<Self>> {
         let spoken = old.is_some();
         let (conversation, title) = match old {
             Some((c, t)) => (Some(c), t),
@@ -292,7 +332,9 @@ impl Session {
         if !spoken {
             s.inner.lock().unwrap().answered = crate::quota::now();
         }
-        s.spawn(codex)?;
+        if !later {
+            s.spawn(codex)?;
+        }
         Ok(s)
     }
 
@@ -309,6 +351,8 @@ impl Session {
             inner: Mutex::new(Inner {
                 state: State::Asleep,
                 live: None,
+                hosted: None,
+                ended: crate::quota::now(),
                 size: PtySize { rows: 30, cols: 100, pixel_width: 0, pixel_height: 0 },
                 last_output: Instant::now(),
                 native: v.conversation,
@@ -329,6 +373,7 @@ impl Session {
                 answered: v.answered,
                 untouched: false,
                 ready: false,
+                refused: false,
                 started: Instant::now(),
             }),
         })
@@ -402,6 +447,23 @@ impl Session {
         self.inner.lock().unwrap().ready
     }
 
+    /// Quiet since its start without taking messages: it asks something first, and the
+    /// user has to know. Never typed into; `opened` ends it.
+    pub fn look_for_question(&self) {
+        let asks = {
+            let i = self.inner.lock().unwrap();
+            self.kind != Kind::Shell && i.state == State::Live && !i.ready && i.ask.is_none() && i.started.elapsed().as_secs() >= 10 && i.last_output.elapsed().as_secs() >= 4
+        };
+        if asks {
+            self.asks("起動時の質問が出ています。端末を開いて答えてください".into(), false, None);
+        }
+    }
+
+    /// Says so once, so that a message sent after that starts it again.
+    pub fn take_refusal(&self) -> bool {
+        std::mem::take(&mut self.inner.lock().unwrap().refused)
+    }
+
     /// Claude asks how to resume a long conversation. The user chooses, not we.
     pub fn asks_how_to_resume(&self) -> bool {
         let b = match self.ring.lock().unwrap().read(None, 64 << 10) {
@@ -431,6 +493,104 @@ impl Session {
     pub fn put(&self, d: Vec<u8>) -> Res<()> {
         let i = self.inner.lock().unwrap();
         i.live.as_ref().ok_or("not running")?.input.try_send(d).map_err(|_| "terminal is not reading input".into())
+    }
+
+    /// A message of ours goes to agy without a screen. Its progress is shown in place of one.
+    pub fn host(&self, job: Job, say: UnboundedSender<Say>) -> Res<()> {
+        self.ring.lock().unwrap().clear();
+        let mut i = self.inner.lock().unwrap();
+        if i.live.is_some() {
+            return Err("already running".into());
+        }
+        i.live = Some(Live { input: sync_channel(1).0, master: None, job });
+        i.hosted = Some(say);
+        i.state = State::Live;
+        i.started = Instant::now();
+        i.last_output = Instant::now();
+        i.draft = 0;
+        i.osc = Osc::default();
+        i.doing = Doing::Working;
+        i.background = 0;
+        // There is nothing it could ask before it takes the message.
+        i.ready = true;
+        i.refused = false;
+        drop(i);
+        self.home.touch();
+        Ok(())
+    }
+
+    /// `died`: it was to go on, and did not.
+    pub fn unhost(&self, died: bool) {
+        let mut i = self.inner.lock().unwrap();
+        i.hosted = None;
+        i.live = None;
+        i.ended = crate::quota::now();
+        i.state = if died { State::Exited } else { State::Asleep };
+        i.background = 0;
+        i.ask = None;
+        drop(i);
+        if died {
+            let _ = self.home.events.send((self.id, Happened::Died));
+        }
+        self.home.touch();
+    }
+
+    /// Its screen is back after a message, which was no mere look at it.
+    pub fn rejoined(&self) {
+        let mut i = self.inner.lock().unwrap();
+        i.doing = Doing::Idle;
+        i.untouched = false;
+        drop(i);
+        self.home.touch();
+    }
+
+    /// In the middle of something that another agy, starting, could disturb.
+    pub fn at_work(&self) -> bool {
+        let i = self.inner.lock().unwrap();
+        // A turn stopped with Esc may report no end, but a working one is never still for long.
+        let turning = i.doing == Doing::Working && i.last_output.elapsed().as_secs() < 60;
+        i.state == State::Live && (i.hosted.is_some() || turning || i.doing == Doing::Waiting && i.ready || i.background > 0)
+    }
+
+    /// The user's own arguments for this CLI.
+    pub fn launch_args(&self) -> Vec<String> {
+        self.home.options.lock().unwrap().args.get(&self.kind).cloned().unwrap_or_default()
+    }
+
+    /// The folder that gives agy our hooks and servers.
+    pub fn agy_folder(&self) -> Res<PathBuf> {
+        self.home.agy_folder(self.id, &self.key).map_err(|e| e.to_string())
+    }
+
+    /// The MCP servers as ACP wants them named; there agy reads none from that folder.
+    pub fn servers(&self) -> serde_json::Value {
+        use serde_json::json;
+        let h = &self.home;
+        let door = |n: &str, more: Vec<serde_json::Value>| {
+            let mut headers = vec![json!({"name": "Authorization", "value": format!("Bearer {}", h.mcp_token)})];
+            headers.extend(more);
+            json!({"type": "http", "name": n, "url": format!("{}/mcp/{n}", h.url), "headers": headers})
+        };
+        let me = vec![json!({"name": "X-Utatane-Session", "value": self.id.to_string()}), json!({"name": "X-Utatane-Key", "value": self.key})];
+        h.servers.iter().map(|n| door(n, vec![])).chain([door("utatane", me)]).collect()
+    }
+
+    /// What its hooks and our tools need to find their way back.
+    pub fn environment(&self) -> [(&'static str, String); 4] {
+        let h = &self.home;
+        [("UTATANE_URL", h.url.clone()), ("UTATANE_SESSION", self.id.to_string()), ("UTATANE_KEY", self.key.clone()), ("UTATANE_MCP_TOKEN", h.mcp_token.clone())]
+    }
+
+    pub fn background(&self) -> usize {
+        self.inner.lock().unwrap().background
+    }
+
+    pub fn ended(&self) -> u64 {
+        self.inner.lock().unwrap().ended
+    }
+
+    pub fn is_trusted(&self) -> bool {
+        self.home.trusted.lock().unwrap().contains(&self.cwd)
     }
 
     pub fn attend(&self) {
@@ -494,14 +654,23 @@ impl Session {
         if !a.plain {
             return Err("端末を開いて答えてください".into());
         }
-        if a.request.is_none() {
+        let request = match (&i.hosted, a.request) {
+            (Some(h), Some(r)) => {
+                let _ = h.send(Say::Answer(r, allow));
+                i.ask = None;
+                i.doing = Doing::Working;
+                return Ok(None);
+            }
+            (_, r) => r,
+        };
+        if request.is_none() {
             let l = i.live.as_ref().ok_or("not running")?;
             l.input.try_send(if allow { b"\r".to_vec() } else { b"\x1b".to_vec() }).map_err(|_| "terminal is not reading input")?;
         }
         i.ask = None;
         i.asking = None;
-        i.doing = if allow || a.request.is_some() { Doing::Working } else { Doing::Idle };
-        Ok(a.request)
+        i.doing = if allow || request.is_some() { Doing::Working } else { Doing::Idle };
+        Ok(request)
     }
 
     pub fn info(&self) -> Info {
@@ -517,6 +686,7 @@ impl Session {
             doing: i.doing,
             background: i.background,
             conversation: i.native.clone(),
+            hosted: i.hosted.is_some(),
             quiet_s: i.last_output.elapsed().as_secs(),
             answered: i.answered,
         }
@@ -540,7 +710,7 @@ impl Session {
 
     pub fn converse(&self, id: &str) {
         let mut i = self.inner.lock().unwrap();
-        i.ready = true;
+        i.opened();
         if i.native.as_deref() != Some(id) {
             i.native = Some(id.into());
             i.spoken = false;
@@ -601,7 +771,11 @@ impl Session {
         if let Some(id) = m["session_id"].as_str().or(m["conversationId"].as_str()) {
             self.converse(id);
         }
-        self.inner.lock().unwrap().ready = true;
+        let hosted = {
+            let mut i = self.inner.lock().unwrap();
+            i.opened();
+            i.hosted.is_some()
+        };
         let count = |k: &str| m[k].as_array().map_or(0, |a| a.len());
         let was = self.inner.lock().unwrap().doing;
         match m["hook_event_name"].as_str().or(m["hookEventName"].as_str()).unwrap_or("") {
@@ -630,6 +804,11 @@ impl Session {
                     return;
                 }
                 let left = count("background_tasks") + count("session_crons") + usize::from(m["fullyIdle"] == false);
+                // The end itself is told over ACP, but not what still runs.
+                if hosted {
+                    self.inner.lock().unwrap().background = left;
+                    return;
+                }
                 self.done(left, m["last_assistant_message"].as_str().unwrap_or("").into())
             }
             _ => {}
@@ -666,18 +845,21 @@ impl Session {
                 c.args(["--remote", &a.url, "--remote-auth-token-env", "UTATANE_CODEX_TOKEN", "-C"]);
                 c.arg(&self.cwd);
                 c.env("UTATANE_CODEX_TOKEN", a.token);
+                // `codex::update` sees to it instead.
+                if h.options.lock().unwrap().consent {
+                    c.args(["-c", "check_for_update_on_startup=false"]);
+                }
                 c
             }
             Kind::Agy => {
-                installed("agy.exe")?;
-                let mut c = CommandBuilder::new("agy.exe");
+                let mut c = CommandBuilder::new(agy()?);
                 // Its hooks need this process's environment, which a shared server lacks.
                 c.arg("--no-server");
                 if let Some(id) = native {
                     c.args(["--conversation", id]);
                 }
                 c.arg("--add-dir");
-                c.arg(h.agy_folder(self.id, &self.key).map_err(|e| e.to_string())?);
+                c.arg(self.agy_folder()?);
                 c.env("AGY_CLI_OSC7501", "on");
                 c
             }
@@ -691,10 +873,9 @@ impl Session {
         c.env("CLAUDE_CODE_RESUME_THRESHOLD_MINUTES", "1000000000");
         c.env("TERM", "xterm-256color");
         c.env("COLORTERM", "truecolor");
-        c.env("UTATANE_URL", &h.url);
-        c.env("UTATANE_SESSION", self.id.to_string());
-        c.env("UTATANE_KEY", &self.key);
-        c.env("UTATANE_MCP_TOKEN", &h.mcp_token);
+        for (k, v) in self.environment() {
+            c.env(k, v);
+        }
         // Set when the core itself was started from inside an agent.
         for k in ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_SSE_PORT"] {
             c.env_remove(k);
@@ -756,24 +937,27 @@ impl Session {
                 let mut i = me.inner.lock().unwrap();
                 if i.state == State::Live {
                     i.state = State::Exited;
+                    i.refused = !i.ready;
                     if !clean && me.kind != Kind::Shell {
                         let _ = me.home.events.send((me.id, Happened::Died));
                     }
                 }
                 i.ask = None;
                 i.asking = None;
+                i.ended = crate::quota::now();
                 i.live.take()
             };
             me.home.touch();
             // Closing the pseudoconsole waits for the reader, so never under the lock.
             drop(live);
         });
-        i.live = Some(Live { input, master: pair.master, job });
+        i.live = Some(Live { input, master: Some(pair.master), job });
         i.state = State::Live;
         i.started = Instant::now();
         i.untouched = i.spoken;
         // A thread that is being reopened announces nothing.
         i.ready = self.kind == Kind::Codex && i.native.is_some();
+        i.refused = false;
         i.last_output = Instant::now();
         i.doing = Doing::Unknown;
         i.background = 0;
@@ -821,8 +1005,10 @@ impl Session {
             self.title(t);
         }
         let state = osc::field(b, "state");
-        if state.is_some() {
-            self.inner.lock().unwrap().ready = true;
+        // It is "blocked" too while it asks whether to sign in or to trust the folder.
+        if matches!(state.as_deref(), Some("idle" | "working" | "done")) {
+            self.inner.lock().unwrap().opened();
+            self.home.trusted.lock().unwrap().insert(self.cwd.clone());
         }
         match state.as_deref() {
             Some("working") => self.does(Doing::Working, 0),
@@ -830,7 +1016,9 @@ impl Session {
                 let t = osc::text(b, "msg").unwrap_or_default();
                 // It shortens long commands. Nobody should allow what they cannot read.
                 let whole = !t.ends_with('…') && !t.is_empty();
-                self.asks(t.clone(), whole, None);
+                // One from before it takes messages is about the folder, which it does not name.
+                let ready = self.is_ready();
+                self.asks(t.clone(), whole && ready, None);
                 if t.ends_with('…') {
                     self.complete(t);
                 }
@@ -847,7 +1035,7 @@ impl Session {
         }
     }
 
-    fn output(self: &Arc<Self>, d: &[u8]) {
+    pub fn output(self: &Arc<Self>, d: &[u8]) {
         let mut told = vec![];
         let end = {
             let mut r = self.ring.lock().unwrap();
@@ -867,6 +1055,26 @@ impl Session {
 
     pub fn write(&self, d: Vec<u8>) -> Res<()> {
         let mut i = self.inner.lock().unwrap();
+        if let Some(h) = i.hosted.clone() {
+            // The screen is ours, and these keys are all it takes.
+            let typing = i.typed.elapsed().as_secs() < 1;
+            let request = i.ask.as_ref().and_then(|a| a.request.clone());
+            i.attended = Some(Instant::now());
+            if !terminal_reply(&d) {
+                i.typed = Instant::now();
+            }
+            match (d.as_slice(), request) {
+                (b"\x1b" | b"\x03", _) => drop(h.send(Say::Stop)),
+                (b"1" | b"2", Some(r)) if !typing => {
+                    i.ask = None;
+                    i.doing = Doing::Working;
+                    let _ = h.send(Say::Answer(r, d == b"1"));
+                }
+                _ => {}
+            }
+            self.home.touch();
+            return Ok(());
+        }
         // A lone escape sequence is a key or the terminal's own reply, not text.
         if d.first() != Some(&0x1b) || d.starts_with(b"\x1b[200~") {
             i.typed = Instant::now();
@@ -909,7 +1117,7 @@ impl Session {
         i.size.cols = cols;
         i.size.rows = rows;
         if let Some(l) = &i.live {
-            let _ = l.master.resize(i.size);
+            let _ = l.master.as_ref().map(|m| m.resize(i.size));
         }
     }
 
@@ -923,6 +1131,12 @@ impl Session {
         }
         if i.draft > 0 {
             return Err("there is unsent text".into());
+        }
+        if i.doing == Doing::Waiting && !i.ready {
+            return Err("it is waiting for your answer".into());
+        }
+        if i.hosted.is_some() {
+            return Err("it is working".into());
         }
         // Codex works on in its server, with or without a screen.
         if self.kind != Kind::Codex {
@@ -1018,16 +1232,21 @@ impl Cpu {
 }
 
 pub fn private_mb(pid: u32) -> u64 {
-    use windows_sys::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX};
     unsafe {
         let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-        if p.is_null() {
-            return 0;
-        }
+        if p.is_null() { return 0; }
+        let bytes = private_bytes(p);
+        CloseHandle(p);
+        bytes >> 20
+    }
+}
+
+pub fn private_bytes(p: HANDLE) -> u64 {
+    use windows_sys::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX};
+    unsafe {
         let mut m: PROCESS_MEMORY_COUNTERS_EX = std::mem::zeroed();
         let ok = GetProcessMemoryInfo(p, &mut m as *mut _ as *mut PROCESS_MEMORY_COUNTERS, std::mem::size_of_val(&m) as u32);
-        CloseHandle(p);
-        if ok == 0 { 0 } else { (m.PrivateUsage >> 20) as u64 }
+        if ok == 0 { 0 } else { m.PrivateUsage as u64 }
     }
 }
 
@@ -1117,7 +1336,7 @@ mod tests {
     use serde_json::json;
 
     fn claude() -> Arc<Session> {
-        let home = Home { url: String::new(), data: PathBuf::new(), mcp_token: String::new(), servers: vec![], options: Default::default(), changed: watch::channel(0).0, events: tokio::sync::mpsc::unbounded_channel().0 };
+        let home = Home { url: String::new(), data: PathBuf::new(), mcp_token: String::new(), servers: vec![], options: Default::default(), changed: watch::channel(0).0, events: tokio::sync::mpsc::unbounded_channel().0, trusted: Default::default() };
         let s = Session::asleep(Saved::of(1, 1, Kind::Claude, PathBuf::new(), String::new(), None, "x".into()), 1024, Arc::new(home));
         s.event(&json!({"hook_event_name": "UserPromptSubmit"}));
         s
@@ -1189,6 +1408,22 @@ mod tests {
         // Without a title to go by, the end of the tool itself will do.
         tool(&s, "PostToolUse", "theirs", Some("a1"));
         assert!(s.info().ask.is_none());
+    }
+
+    // As recorded from agy 1.6.4 in a folder new to it.
+    #[test]
+    fn a_folder_is_trusted_only_past_the_question() {
+        let s = claude();
+        let home = s.home.clone();
+        let s = Session::asleep(Saved::of(2, 1, Kind::Agy, "C:\\new".into(), String::new(), None, "x".into()), 1024, home);
+        s.told(b"7501;state=blocked:kind=auth:app=antigravity:msg=U2lnbiBpbiByZXF1aXJlZA==");
+        s.told(b"7501;state=blocked:kind=permission:app=antigravity:msg=VHJ1c3QgdGhpcyBmb2xkZXI/");
+        assert!(!s.is_trusted() && !s.is_ready() && s.info().ask.is_some_and(|a| !a.plain));
+        s.told(b"7501;state=idle:app=antigravity");
+        assert!(s.is_trusted() && s.is_ready() && s.info().ask.is_none() && s.info().doing == Doing::Idle);
+        // Once it takes messages, a question is about what it does.
+        s.told(b"7501;state=blocked:kind=permission:app=antigravity:msg=bHM=");
+        assert!(s.info().ask.is_some_and(|a| a.plain));
     }
 
     #[test]

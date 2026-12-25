@@ -28,6 +28,8 @@ pub struct Item {
 #[derive(Serialize)]
 pub struct Page {
     items: Vec<Item>,
+    /// Exclusive end of this page, to read the same range after new turns arrive.
+    end: u64,
     /// Ask with this for what came earlier. Zero at the beginning.
     before: u64,
 }
@@ -192,15 +194,17 @@ fn codex_page(id: &str, before: Option<u64>) -> Option<Page> {
     let db = newest(&codex_home(), "thread_history")?;
     let sql = format!("select rollout_ordinal, created_at_ms, item_json from thread_items where thread_id = ?1 and rollout_ordinal < cast(?2 as integer)
         and item_type in ('userMessage', 'agentMessage', 'commandExecution', 'mcpToolCall', 'fileChange', 'webSearch') order by rollout_ordinal desc limit {N}");
-    let (mut items, mut first, mut n) = (vec![], 0, 0);
+    let (mut items, mut first, mut last, mut n) = (vec![], 0, 0, 0);
     let end = before.unwrap_or(i64::MAX as u64).to_string();
     db.each(&sql, &[id, &end], |r| {
-        (first, n) = (r[0].parse().unwrap_or(0), n + 1);
+        first = r[0].parse::<u64>().unwrap_or(0);
+        if n == 0 { last = first; }
+        n += 1;
         let j = serde_json::from_str(&r[2]).unwrap_or_default();
         items.extend(shown(&j).map(|(who, text)| Item { who, text, at: r[1].clone() }));
     })?;
     items.reverse();
-    (n > 0 || before.is_some()).then_some(Page { items, before: if n < N { 0 } else { first } })
+    (n > 0 || before.is_some()).then_some(Page { items, end: before.unwrap_or(last + 1), before: if n < N { 0 } else { first } })
 }
 
 /// One item of Codex's record.
@@ -231,7 +235,7 @@ fn page(kind: Kind, file: &Path, before: Option<u64>) -> std::io::Result<Page> {
         let items: Vec<_> = b[cut..].split(|c| *c == b'\n').filter_map(|l| serde_json::from_slice(l).ok()).flat_map(|l| read(kind, &l)).collect();
         // Long tool results can fill a page with nothing to show.
         if start == 0 || !items.is_empty() || size >= LINE {
-            return Ok(Page { items, before: if start == 0 { 0 } else { start + cut as u64 } });
+            return Ok(Page { items, end, before: if start == 0 { 0 } else { start + cut as u64 } });
         }
         size *= 4;
     }
@@ -737,6 +741,24 @@ mod tests {
         std::fs::remove_file(&f).unwrap();
         assert!(pages > 3);
         assert_eq!(all, (0..5000).map(|i| format!("言葉 {i}")).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_page_end_stays_fixed_after_an_answer() {
+        let f = std::env::temp_dir().join(format!("utatane-talk-end-{}", std::process::id()));
+        let line = |text| format!("{}\n", serde_json::json!({"type": "user", "message": {"content": text}}));
+        let mut transcript = line("the first message");
+        std::fs::write(&f, &transcript).unwrap();
+        let last = page(Kind::Claude, &f, None).unwrap();
+        transcript += &line("the new message");
+        std::fs::write(&f, transcript).unwrap();
+
+        let fixed = page(Kind::Claude, &f, Some(last.end)).unwrap();
+        let now = page(Kind::Claude, &f, None).unwrap();
+        std::fs::remove_file(&f).unwrap();
+        assert_eq!(fixed.end, last.end);
+        assert_eq!(fixed.items.iter().map(|i| i.text.as_str()).collect::<Vec<_>>(), ["the first message"]);
+        assert_eq!(now.items.iter().map(|i| i.text.as_str()).collect::<Vec<_>>(), ["the first message", "the new message"]);
     }
 
     #[test]

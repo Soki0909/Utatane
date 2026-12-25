@@ -122,6 +122,7 @@ async fn call(app: &Arc<App>, me: &Arc<Session>, name: &str, a: &Value) -> Resul
                 let doing = match (i.state, i.doing) {
                     (State::Live, Doing::Working) => "working",
                     (State::Live, Doing::Waiting) => "waiting for the user",
+                    (State::Live, _) if !s.is_ready() => "starting",
                     (State::Live, _) => "at rest",
                     (State::Asleep, _) => "asleep (a message wakes it)",
                     (State::Exited, _) => "ended",
@@ -212,7 +213,7 @@ fn deliver(app: &App, to: u32, text: &str, by: &str) -> Result<(), String> {
 async fn hire(app: &Arc<App>, project: u32, kind: Kind, task: &str, by: u32) -> Result<u32, String> {
     {
         let mut h = app.desk.hired.lock().unwrap();
-        h.retain(|i| app.session(*i).is_some_and(|s| s.is_live()));
+        h.retain(|i| app.session(*i).is_some_and(|s| s.is_live() || app.queue.lock().unwrap().iter().any(|q| q.session == *i && q.failed.is_none())));
         if h.len() >= HIRED {
             return Err(format!("{HIRED} sessions started by agents are already running; wait until one is done"));
         }
@@ -221,7 +222,7 @@ async fn hire(app: &Arc<App>, project: u32, kind: Kind, task: &str, by: u32) -> 
         return Err("this PC is short of memory; do the work yourself or try later".into());
     }
     let root = app.projects.lock().unwrap().iter().find(|p| p.id == project).map(|p| p.root.clone()).ok_or("no such Project")?;
-    let i = web::open(app, web::New { kind, project: Some(project), cwd: Some(root), conversation: None, title: String::new(), anyway: false }).await.map_err(|e| e.1)?;
+    let i = web::open(app, web::New { kind, project: Some(project), cwd: Some(root), conversation: None, title: String::new(), anyway: false, beside: false, later: kind == Kind::Agy }).await.map_err(|e| e.1)?;
     app.desk.hired.lock().unwrap().push(i.id);
     let task = format!("[utatane: セッション #{by} からの依頼。終わったら utatane の send_message で id {by} に結果を伝えること]\n{task}");
     queue::add(app, i.id, &task, None, Some(format!("#{by}")))?;

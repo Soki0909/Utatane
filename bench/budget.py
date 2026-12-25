@@ -19,6 +19,7 @@ from pathlib import Path
 import aiohttp
 import psutil
 from core import ROOT
+from window_budget import measure_window
 
 PORT = 18816
 BASE = f"http://127.0.0.1:{PORT}"
@@ -57,7 +58,8 @@ async def main():
     a = ROOT / "assets"
     first = sum(len(gzip.compress((a / n).read_bytes())) for n in ("index.html", "app.js")) + sum((a / f"{n}.gz").stat().st_size for n in ("xterm.mjs", "fit.mjs", "xterm.css"))
     note("first page, compressed", first / 1024, 150, "KB")
-    env = {k: v for k, v in os.environ.items() if k != "CODEX_HOME"} | {"USERPROFILE": str(tmp / "home")}
+    env = {k: v for k, v in os.environ.items() if k.upper() != "CODEX_HOME" and not k.upper().startswith("UTATANE_")}
+    env["USERPROFILE"] = str(tmp / "home")
     p = subprocess.Popen([exe, "--tray", "0", "--port", str(PORT), "--data", str(tmp / "data")], stdout=subprocess.PIPE, text=True, env=env)
     core = psutil.Process(p.pid)
     private = lambda: core.memory_info().private / MB
@@ -125,6 +127,20 @@ async def main():
             note("core at its highest meanwhile", peak[0], 40, "MB")
             await asyncio.sleep(5)
             note("and afterwards", private(), 10, "MB")
+            await ws.close()
+            async with h.post(f"/api/s/{sid}/close", json={}) as r:
+                assert r.status == 204
+            # The page checks CLI quota when it asks for memory. Supply fresh
+            # synthetic quota so this budget never starts an agent.
+            quota = {k: {"at": int(time.time()), "windows": []} for k in ("agy", "codex")}
+            async with h.post("/api/do", json={"do": "import", "sessions": [], "closed": [], "quota": quota}) as r:
+                assert r.status == 204
+            sizes = await measure_window(h, exe.with_name("utatane-window.exe"), PORT, tmp / "data", env, core)
+            for (name, limit), size in zip((
+                ("window resident", 100), ("window committed", 150),
+                ("core + window resident", 110), ("core + window committed", 160),
+            ), sizes):
+                note(name, size / MB, limit, "MiB")
     finally:
         p.kill()
         p.wait()

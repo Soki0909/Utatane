@@ -100,6 +100,9 @@ pub fn codex(app: &App, r: &Value) {
 /// Starts the CLI for a few seconds, so only when someone is looking.
 pub async fn agy(app: Arc<App>) {
     let Ok(_one) = app.asking_agy.try_lock() else { return };
+    if crate::agy::at_work(&app, None) {
+        return;
+    }
     let mut c = tokio::process::Command::new("agy.exe");
     c.arg("usage").current_dir(&app.data).stdin(std::process::Stdio::null());
     c.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW).kill_on_drop(true);
@@ -119,7 +122,7 @@ pub fn keep_fresh(app: &Arc<App>) {
         }
         due
     };
-    if old(Kind::Agy, 15) {
+    if !crate::agy::at_work(app, None) && old(Kind::Agy, 15) {
         tokio::spawn(agy(app.clone()));
     }
     // Its server may have to start for this, and ends a minute later.

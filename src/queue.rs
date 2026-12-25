@@ -1,6 +1,6 @@
 //! Messages waiting to be sent to an agent: at once, at a time, or once a limit
-//! lifts. Each is typed only into an agent that is at rest, and counts as sent only
-//! when the agent is seen to start on it.
+//! lifts. Each goes only to an agent that is at rest, and counts as sent only when the
+//! agent is seen to start on it. agy takes them in its own way, in `agy.rs`.
 use crate::quota;
 use crate::session::{Doing, Kind, Session, State};
 use crate::store::{self, App};
@@ -44,16 +44,29 @@ pub fn add(app: &App, session: u32, text: &str, at: Option<u64>, by: Option<Stri
     if q.len() >= 200 {
         return Err("待っている文が多すぎます".into());
     }
+    forget_refusal(&q, &s);
     q.push(Queued { n, session, text: text.into(), at, by, failed: None, sending: false });
     drop(q);
     app.home.touch();
     Ok(n)
 }
 
-pub fn retry(app: &App, n: u32) {
-    if let Some(q) = app.queue.lock().unwrap().iter_mut().find(|q| q.n == n) {
-        (q.failed, q.at) = (None, None);
+/// A no fails what waits then, and not what the user sends after it.
+fn forget_refusal(q: &[Queued], s: &Session) {
+    if !q.iter().any(|q| q.session == s.id && q.failed.is_none()) {
+        s.take_refusal();
     }
+}
+
+pub fn retry(app: &App, n: u32) {
+    let mut all = app.queue.lock().unwrap();
+    if let Some(i) = all.iter().position(|q| q.n == n) {
+        if let Some(s) = app.session(all[i].session) {
+            forget_refusal(&all, &s);
+        }
+        (all[i].failed, all[i].at) = (None, None);
+    }
+    drop(all);
     app.home.touch();
 }
 
@@ -75,6 +88,8 @@ pub async fn work(app: Arc<App>) {
     let busy: Arc<std::sync::Mutex<std::collections::HashSet<u32>>> = Default::default();
     loop {
         tokio::time::sleep(Duration::from_secs(1)).await;
+        let all: Vec<_> = app.sessions.lock().unwrap().values().cloned().collect();
+        all.iter().for_each(|s| s.look_for_question());
         let now = quota::now();
         let mut first: Vec<Queued> = vec![];
         for q in app.queue.lock().unwrap().iter().filter(|q| q.failed.is_none() && q.at.is_none_or(|t| t <= now)) {
@@ -116,6 +131,17 @@ pub async fn work(app: Arc<App>) {
 
 /// `false`: not now, try again later.
 async fn send(app: &Arc<App>, s: &Arc<Session>, q: &Queued) -> Result<bool, String> {
+    if s.take_refusal() {
+        let why = "起動の途中で終了しました";
+        // Else the next one would start it again, and bring the same question back.
+        for x in app.queue.lock().unwrap().iter_mut().filter(|x| x.session == s.id && x.n != q.n && x.failed.is_none()) {
+            x.failed = Some(why.into());
+        }
+        return Err(why.into());
+    }
+    if s.kind == Kind::Agy {
+        return crate::agy::send(app, s, q).await;
+    }
     // A CLI stopped by a limit may be showing a menu, where typed text would choose
     // something. Starting it again brings a clean prompt.
     if q.at.is_some() && s.is_live() && s.sleep().is_err() {
@@ -133,15 +159,16 @@ async fn send(app: &Arc<App>, s: &Arc<Session>, q: &Queued) -> Result<bool, Stri
         tokio::task::spawn_blocking(move || me.wake(address)).await.map_err(|e| e.to_string())??;
     }
     // Quiet for a moment, and long enough since the start to be reading its input.
-    let settled = || s.settled(if s.kind == Kind::Agy { 8 } else { 3 });
+    let settled = || s.settled(3);
     for _ in 0..120 {
         if settled() || !s.is_live() {
             break;
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
+    // It asks something first. The message waits, and goes once the user has answered.
     if s.is_live() && !s.is_ready() {
-        return Err("起動時の質問が出ています。端末で答えてから、もう一度送ってください".into());
+        return Ok(false);
     }
     if s.kind == Kind::Claude && s.asks_how_to_resume() && s.turns() == 0 {
         return Err("再開の方法を尋ねられています。端末で選んでから、もう一度送ってください".into());
@@ -159,7 +186,7 @@ async fn send(app: &Arc<App>, s: &Arc<Session>, q: &Queued) -> Result<bool, Stri
         Some(x) => x.sending = true,
         None => return Ok(true),
     }
-    // agy drops what is typed while it checks its sign-in, hence the second try.
+    // A CLI may drop what is typed while it is still starting, hence the second try.
     for paste in [true, false, true] {
         if paste {
             s.put(format!("\x1b[200~{}\x1b[201~", q.text.replace('\x1b', "")).into_bytes())?;

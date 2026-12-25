@@ -41,7 +41,7 @@ db(store('conversation_summaries.db'), 'create table conversation_summaries(conv
 const bin = path.join(tmp, 'bin'); fs.mkdirSync(bin); fs.writeFileSync(path.join(bin, 'agy.cmd'), '@pause\r\n')
 const env = { ...process.env, USERPROFILE: home }, PATH = Object.keys(env).find(k => k.toUpperCase() === 'PATH')
 env[PATH] = bin + ';' + env[PATH]
-delete env.CODEX_HOME
+for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || key.toUpperCase().startsWith("UTATANE_")) delete env[key]
 ;(async () => {
   const core = spawn(exe, ['--tray', '0', '--port', '18814', '--data', path.join(tmp, 'data')], { env })
   core.stderr.on('data', b => console.log('core:', String(b).trim()))
@@ -49,11 +49,19 @@ delete env.CODEX_HOME
   let browser
   try {
     browser = await chromium.launch({ channel: 'msedge' })
-    const errors = [], watch = p => { p.on('pageerror', e => errors.push(String(e))); p.on('console', m => m.type() === 'error' && !/409|410/.test(m.text()) && errors.push(m.text())) }
+    const errors = [], watch = p => { p.on('pageerror', e => errors.push(String(e))); p.on('console', m => m.type() === 'error' && !/409|410|423/.test(m.text()) && errors.push(m.text())) }
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 760 } }), g = await ctx.newPage()
     watch(g)
     const api = (p, body) => g.evaluate(([p, b]) => fetch('/api' + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }).then(async r => [r.status, await r.text()]), [p, body])
     const screen = id => g.waitForFunction(t => [...document.querySelectorAll('.xterm-rows')].some(x => x.textContent.includes(t)), id, { timeout: 15000 }).then(() => true, () => false)
+    const soon = Math.floor(Date.now() / 1000), w = (name, left, reset) => ({ name, left, reset: reset && soon + reset })
+    const quota = { claude: { at: soon, windows: [w('5時間', 60, 5900), w('週', 14, 324000)] }, codex: { at: soon, windows: [w('5時間', 3, -60), w('週', 87, 470000)] }, agy: { at: soon, windows: [w('Gemini 5時間', 97, 9000), w('Gemini 週', 60, 400000)] } }
+    // Seed the made-up quota before the first /memory poll can wake any CLI.
+    await ctx.request.get(link)
+    const seeded = await ctx.request.post(new URL('/api/do', link).href, {
+      headers: { Origin: new URL(link).origin }, data: { do: 'import', closed: [], sessions: [], quota },
+    })
+    if (seeded.status() !== 204) throw Error('could not seed test quota')
     await g.goto(link); await g.waitForSelector('#panes .go')
     for (const root of roots) await api('/do', { do: 'add_project', root })
     check('a folder cannot be added twice', (await api('/do', { do: 'add_project', root: roots[0] }))[0] === 409)
@@ -79,15 +87,14 @@ delete env.CODEX_HOME
     await g.screenshot({ path: path.join(out, 'pc.png') })
     await g.click('#ask button:has-text("拒否")'); await g.waitForTimeout(500)
     check('and goes once answered', !await g.locator('#ask').isVisible())
-    check('an old answer is refused', (await api('/do', { do: 'answer', id: 4, ask: 1, allow: true }))[0] === 409)
+    check('an old answer is refused', (await api('/do', { do: 'answer', id: 4, ask: 1, allow: false }))[0] === 409)
     await g.reload(); await g.waitForTimeout(1500)
     check('and folds the Projects again', await g.locator('#list [aria-expanded=true]').count() === 0); await unfold()
     check('the layout survives a reload', await g.locator('.pane').count() === 2)
 
     await ctx.grantPermissions(['clipboard-read', 'clipboard-write'])
-    const soon = Math.floor(Date.now() / 1000), w = (name, left, reset) => ({ name, left, reset: reset && soon + reset })
     const imported = { do: 'import', closed: [], sessions: [{ kind: 'claude', id: uid(1), cwd: roots[0], title: 'ママレードの話', at: 1, named: true }, { kind: 'claude', id: uid(9), cwd: roots[0], title: 'ファイルのない会話', at: 1 }],
-      quota: { claude: { at: soon, windows: [w('5時間', 60, 5900), w('週', 14, 324000)] }, codex: { at: soon, windows: [w('5時間', 3, -60), w('週', 87, 470000)] }, agy: { at: soon, windows: [w('Gemini 5時間', 97, 9000), w('Gemini 週', 60, 400000)] } } }
+      quota }
     for (let i = 0; i < 2; i++) await g.evaluate(b => fetch('/api/do', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }), imported)
     await g.waitForTimeout(400)
     check('an import adds what exists, once', await g.locator('#list .row:has-text("ママレードの話")').count() === 1 && await g.locator('.row:has-text("ファイルのない会話")').count() === 0)
@@ -95,6 +102,17 @@ delete env.CODEX_HOME
     const corner = (await g.innerText('#corner')).replace(/\s+/g, ' ')
     check('the corner shows limits, sessions, CPU and memory', /60% 1時間 14% 3日 \d+%.* \d+%.* 2 \d+% \d+ MB/.test(corner), corner)
     await g.screenshot({ path: path.join(out, 'corner.png') })
+    // One agy starting beside another at its work: only once the user says so.
+    const begun = []; await g.route('**/api/s', r => { if (r.request().method() !== 'POST') return r.fallback(); begun.push(r.request().postDataJSON()); return r.fulfill(begun.length === 1 ? { status: 423, body: 'ほかのAntigravityが作業中です' } : { status: 409, body: 'ここまで' }) })
+    await g.click('[aria-label="alphaで新しく始める"]'); await g.click('dialog button:has-text("Antigravity")'); await g.waitForSelector('dialog[open] .danger')
+    const asked = await g.innerText('dialog[open]'); await g.screenshot({ path: path.join(out, 'beside.png') }); await g.click('dialog[open] .danger'); await g.waitForTimeout(400)
+    check('starting beside one at work asks first', asked.includes('作業中') && begun.length === 2 && !begun[0].beside && begun[1].beside === true, JSON.stringify(begun)); await g.unroute('**/api/s')
+    // While a message is worked on without a screen, a draft waits its turn.
+    const apart = await browser.newContext({ viewport: { width: 390, height: 760 } }), h = await apart.newPage(), put_ = []; watch(h)
+    await h.routeWebSocket(/\/live$/, w => { w.connectToServer().onMessage(m => { const j = JSON.parse(m); for (const s of j.sessions) if (s.title === 'ママレードの話') Object.assign(s, { state: 'live', hosted: true, doing: 'working', answered: 9e9 }); w.send(JSON.stringify(j)) }) })
+    await h.route('**/api/do', r => { put_.push(r.request().postDataJSON()); return r.fulfill({ status: 204 }) })
+    await h.goto(link); await h.waitForTimeout(1500); await h.fill('#text', '次の指示'); await h.click('#send button:not([type=button])'); await h.waitForTimeout(300)
+    check('a draft for one without a screen is queued', put_.length === 1 && put_[0].do === 'queue' && put_[0].text === '次の指示' && await h.inputValue('#text') === '', JSON.stringify(put_)); await apart.close()
     await g.evaluate(async () => { const s = (await (await fetch('/api/s')).json()).find(s => s.title === 'ママレードの話'); await fetch(`/api/s/${s.id}/close`, { method: 'POST' }) })
     const past = () => g.locator('.was .row span').allTextContents().then(a => a.sort())
     const titled = t => g.waitForFunction(t => [...document.querySelectorAll('.was .row span')].some(x => x.textContent === t), t, { timeout: 5000 }).then(() => true, () => false)
@@ -149,9 +167,56 @@ delete env.CODEX_HOME
     check('code is copied alone', await g.evaluate(() => navigator.clipboard.readText()) === 'print("MARMALADE")')
     check('markup in an answer stays text', await g.locator('#panel img').count() === 0)
     await g.screenshot({ path: path.join(out, 'talk.png') })
-    const n = await g.locator('.it').count(); await g.click('.earlier'); await g.waitForTimeout(500)
-    check('earlier parts load on demand', await g.locator('.it').count() > n)
+    const articles = () => g.locator('#panel .talk article').allTextContents()
+    const firstArticle = p => p.locator('#panel .talk article').first().innerText()
+    const previous = async p => {
+      const before = await firstArticle(p)
+      await p.click('.earlier')
+      await p.waitForFunction(t => document.querySelector('#panel .talk article')?.innerText !== t, before)
+    }
+    const readTurns = new Set(), remember = a => a.forEach(t => {
+      const match = t.match(/途中 (\d+)/)
+      if (match) readTurns.add(+match[1])
+    })
+    const latest = await articles()
+    await g.locator('.earlier').scrollIntoViewIfNeeded()
+    const y = await g.evaluate(() => {
+      window.pagingAnchor = document.querySelector('#panel .talk article')
+      return pagingAnchor.getBoundingClientRect().top
+    })
+    await previous(g)
+    const stayed = await g.evaluate(() => {
+      const y = pagingAnchor.isConnected && pagingAnchor.getBoundingClientRect().top
+      delete window.pagingAnchor
+      return y
+    })
+    check('loading an older part keeps the first visible message in place', stayed !== false && Math.abs(y - stayed) < 3, y + ' → ' + stayed)
+    let bounded = (await articles()).length <= 500
+    remember(latest); remember(await articles())
+    while (await g.locator('#panel .earlier').count()) {
+      await previous(g)
+      const a = await articles()
+      bounded &&= a.length <= 500
+      remember(a)
+    }
+    check('all earlier messages are reachable with at most 500 rendered', bounded && readTurns.size === 3000, String(readTurns.size))
+    await g.screenshot({ path: path.join(out, 'talk-history.png') })
+    const lastOld = await g.locator('#panel .talk article').last().innerText()
+    await g.click('#panel [aria-label="次を読む"]')
+    await g.waitForFunction(t => [...document.querySelectorAll('#panel .talk article')].at(-1)?.innerText !== t, lastOld)
+    check('the next part can be reopened', (await articles()).some(t => /途中 \d+/.test(t)))
+    await g.click('#panel [aria-label="最新へ"]'); await g.waitForSelector('#panel .it .code')
+    check('latest restores the end of the conversation', (await articles()).at(-1).includes('MARMALADE'))
+    await g.route('**/api/memory', async route => {
+      const response = await route.fetch()
+      const data = await response.json()
+      await route.fulfill({ response, json: { ...data, window: 123 } })
+    })
     await g.click('#corner'); await g.waitForSelector('#panel :text("API料金")')
+    check('the memory panel includes WebView2', /123 MB/.test(await g.locator('#panel tr:has-text("PCの窓（WebView2）")').innerText()))
+    check('opening memory shows the breakdown at the top', await g.locator('#panel .body').evaluate(b => b.scrollTop === 0))
+    await g.waitForFunction(() => parseInt(document.querySelector('#pc').lastElementChild.textContent) >= 123)
+    await g.unroute('**/api/memory')
     const cost = await g.locator('#panel .body').innerText()
     check('the estimate counts each answer once', cost.includes('約 $24.00') && cost.includes('alpha') && cost.includes('単価不明'), cost.replace(/\s+/g, ' ').slice(0, 200))
     await g.screenshot({ path: path.join(out, 'usage.png') })
@@ -179,8 +244,12 @@ delete env.CODEX_HOME
     })
     check('a pasted picture becomes a path', /pictures/.test(pasted.replace(/\s/g, '')) && fs.readdirSync(path.join(tmp, 'data/pictures')).length === 1)
     await g.keyboard.press('Control+C')
-    await g.click('#setup'); await g.click('dialog button:has-text("起動オプション")'); await g.fill('dialog textarea >> nth=0', '--model\nopus'); await g.click('dialog .go'); await g.waitForTimeout(300)
-    check('launch options are kept', JSON.parse(fs.readFileSync(path.join(tmp, 'data/settings.json'))).args.claude.join() === '--model,opus')
+    await g.click('#setup'); await g.click('dialog button:has-text("起動オプション")'); await g.waitForSelector('dialog textarea')
+    const consent = g.locator('dialog label:has-text("Codexの起動時の質問") input'); check('nothing is agreed to beforehand', !await consent.isChecked())
+    await g.click('dialog summary'); const folders = await g.locator('dialog details div').allTextContents()
+    check('the folders it is about can be seen first', folders.length > 0 && roots.every(r => folders.includes(r)), folders.join())
+    await consent.check(); await g.screenshot({ path: path.join(out, 'options.png') }); await consent.uncheck(); await g.fill('dialog textarea >> nth=0', '--model\nopus'); await g.click('dialog .go'); await g.waitForTimeout(300)
+    check('launch options are kept', JSON.parse(fs.readFileSync(path.join(tmp, 'data/settings.json'))).args.claude.join() === '--model,opus' && JSON.parse(fs.readFileSync(path.join(tmp, 'data/settings.json'))).consent === false)
     await g.click('#panel nav [aria-label="予約"]'); check('a shell takes no messages', await g.locator('#panel form').count() === 0)
     await g.click('#panel nav [aria-label="閉じる"]')
     // An asleep one, for its page has no terminal to start.
@@ -269,6 +338,61 @@ delete env.CODEX_HOME
     await g.waitForFunction(() => ![...document.querySelectorAll('.row')].some(x => x.textContent.includes('ママレードの話')), null, { timeout: 5000 }).catch(() => {}); await g.waitForTimeout(500)
     await g.click('[aria-label="alphaの操作"]'); await g.click('dialog button:has-text("アーカイブ（1）")', { timeout: 5000 }).catch(() => {})
     check('an open one closes into the archive', await g.locator(mine).count() === 0 && await g.locator('.was:has-text("ママレードの話")').count() === 0 && (await g.innerText('dialog[open]')).includes('ママレードの話')); await g.keyboard.press('Escape')
+    // Test a turn arriving at the end and while the same conversation is being read back.
+    const thread = '00000000-0000-4000-8000-000000000083', title = '読んでいる会話'
+    const record = '.claude/projects/' + enc(roots[0]) + '/' + thread + '.jsonl'
+    put(record, Array.from({ length: 1000 }, (_, i) => said('assistant', [{ type: 'text', text: 'synthetic ' + i + ' ' + 'text '.repeat(150) }])))
+    const publishAt = 2e9
+    await api('/do', { do: 'import', closed: [], quota: {}, sessions: [{ kind: 'claude', id: thread, cwd: roots[0], title, named: true, at: publishAt }] })
+    const reader = await ctx.newPage(); watch(reader)
+    let lastState, socket, revision = publishAt, watched = thread
+    const update = () => {
+      const session = lastState.sessions.find(s => s.conversation === watched)
+      if (session) Object.assign(session, { state: 'live', hosted: true, doing: 'working', answered: revision })
+      socket.send(JSON.stringify(lastState))
+    }
+    await reader.routeWebSocket(/\/live$/, w => {
+      socket = w
+      w.connectToServer().onMessage(m => { lastState = JSON.parse(m); update() })
+    })
+    await reader.goto(link)
+    await reader.click('#open .row:has-text("' + title + '")')
+    await reader.evaluate(() => { localStorage.tab = '会話' })
+    await reader.click('#talk')
+    await reader.waitForSelector('#panel article:has-text("synthetic 999")')
+    const nextTurn = answer => {
+      fs.appendFileSync(path.join(home, record), JSON.stringify(said('assistant', [{ type: 'text', text: answer }])) + '\n')
+      revision++; update()
+    }
+    nextTurn('NEWEST_A')
+    await reader.waitForSelector('#panel article:has-text("NEWEST_A")')
+    check('new turns are followed at the end', await reader.locator('#panel .body').evaluate(b => b.scrollHeight - b.scrollTop - b.clientHeight < 4))
+    await previous(reader)
+    const position = await reader.locator('#panel .body').evaluate(b => b.scrollTop), olderText = await firstArticle(reader)
+    nextTurn('NEWEST_B')
+    await reader.waitForTimeout(300)
+    check('a new turn leaves the older page and reading position intact',
+      await firstArticle(reader) === olderText && await reader.locator('#panel .body').evaluate(b => b.scrollTop) === position)
+    await reader.click('#panel [aria-label="最新へ"]')
+    await reader.waitForSelector('#panel article:has-text("NEWEST_B")')
+    check('latest fetches turns that arrived while reading back', (await reader.locator('#panel .talk article').count()) <= 500)
+    // In a conversation too short to scroll, so nothing else asks again.
+    const brief = '00000000-0000-4000-8000-000000000084', briefly = '短い会話', short = '.claude/projects/' + enc(roots[0]) + '/' + brief + '.jsonl'
+    put(short, [said('assistant', [{ type: 'text', text: 'SHORT_0' }])])
+    await api('/do', { do: 'import', closed: [], quota: {}, sessions: [{ kind: 'claude', id: brief, cwd: roots[0], title: briefly, named: true, at: publishAt }] })
+    watched = brief
+    await reader.click('#open .row:has-text("' + briefly + '")')
+    await reader.waitForSelector('#panel article:has-text("SHORT_0")')
+    const say = text => { fs.appendFileSync(path.join(home, short), JSON.stringify(said('assistant', [{ type: 'text', text }])) + '\n'); revision++; update() }
+    let held
+    await reader.route('**/api/talk?*', async route => {
+      const response = await route.fetch()
+      if (!held) { held = true; say('SHORT_2'); await reader.waitForTimeout(500) }
+      await route.fulfill({ response })
+    })
+    say('SHORT_1')
+    check('a turn that ends while another is being read is shown too', await reader.waitForSelector('#panel article:has-text("SHORT_2")', { timeout: 4000 }).then(() => true, () => false))
+    await reader.close()
     check('no page errors', !errors.length, errors.join(' | '))
     await g.evaluate(() => { document.querySelectorAll('.term').length })
   } finally { await browser?.close(); core.kill() }

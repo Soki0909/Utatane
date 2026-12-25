@@ -1,7 +1,8 @@
 // The panel on the right (the whole screen on a phone). Loaded when first opened.
 export default function ({ $, el, icon, ib, kind, copy, api, run, KIND, project, state, focused, show, command, by, label, live }) {
   const box = $('panel'), body = el('div', { cls: 'body' }), tabs = el('nav')
-  let tab, token = 0
+  let tab, token = 0, reading
+  body.addEventListener('scroll', () => reading?.follow(), { passive: true })
   const when = t => { const d = new Date(typeof t === 'number' ? t * 1000 : /^\d+$/.test(t) ? +t : t), now = new Date(); return isNaN(d) ? '' : d.toDateString() === now.toDateString() ? d.toLocaleTimeString('ja', { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString('ja', { month: 'numeric', day: 'numeric' }) }
   const copier = (t, label = 'コピー') => ib('copy', label, run(e => copy(t, e.currentTarget)))
 
@@ -33,7 +34,7 @@ export default function ({ $, el, icon, ib, kind, copy, api, run, KIND, project,
     let tools
     for (const i of list) {
       if (i.who === 'tool') {
-        if (!tools) { tools = el('details', {}, el('summary')); tools.n = 0; out.push(tools) }
+        if (!tools || tools.n === 50) { tools = el('details', {}, el('summary')); tools.n = 0; out.push(tools) }
         tools.append(el('div', { textContent: i.text })); tools.firstChild.textContent = `道具を${++tools.n}回使用`
         continue
       }
@@ -43,19 +44,86 @@ export default function ({ $, el, icon, ib, kind, copy, api, run, KIND, project,
     return out
   }
 
-  async function talk(kind, id, above = []) {
-    const mine = ++token, list = el('div', { cls: 'talk' })
+  async function talk(kind, id, above = [], live = false) {
+    const capacity = 500, step = 450, mine = ++token, list = el('div', { cls: 'talk' })
     body.replaceChildren(...above, list)
-    const load = async before => {
-      const p = await api(`/talk?kind=${kind}&id=${id}${before ? `&before=${before}` : ''}`)
-      if (mine !== token) return
-      const height = body.scrollHeight, top = body.scrollTop
-      list.querySelector('.earlier')?.remove()
-      list.prepend(...p.before ? [ib('up', '前を読む', run(() => load(p.before)), { cls: 'earlier' })] : [], ...items(p.items))
-      if (before) body.scrollTop = top + body.scrollHeight - height
-      else { body.scrollTop = body.scrollHeight; if (!p.items.length) list.append(el('p', { cls: 'none', textContent: 'まだ会話がありません' })) }
+    // Only cursors accumulate when reading back. The last page's end is fixed
+    // so a live conversation can grow without shifting the visited pages.
+    const newer = []
+    let current, nodes = [], loading = false, turn = 0, shown = 0
+    const earlier = ib('up', '前を読む', run(() => move('older')), { cls: 'earlier' })
+    const later = ib('down', '次を読む', run(() => move('newer')))
+    const latest = ib('end', '最新へ', run(() => move('latest')))
+    const footer = el('div', { cls: 'talk-nav' }, later, latest)
+    const bottom = () => body.scrollHeight - body.scrollTop - body.clientHeight < 4 + (footer.isConnected ? footer.offsetHeight + 12 : 0)
+
+    async function read(cursor = {}) {
+      let { end, skip = 0 } = cursor
+      for (;;) {
+        const page = await api(`/talk?kind=${kind}&id=${id}${end ? `&before=${end}` : ''}`)
+        if (mine !== token) return
+        const stop = page.items.length - skip, start = Math.max(0, stop - step)
+        const previous = page.before && page.before !== end ? { end: page.before } : null
+        if (stop > start || !previous) return {
+          cursor: { end: page.end, skip },
+          older: start ? { end: page.end, skip: page.items.length - start } : previous,
+          entries: page.items.slice(start, Math.max(0, stop)),
+        }
+        end = previous.end
+        skip = 0
+      }
     }
-    try { await load() } catch (e) { if (mine === token) list.replaceChildren(el('p', { cls: 'none', textContent: e.message })) }
+
+    function controls() {
+      later.hidden = !newer.length
+      if (!newer.length && turn === shown) footer.remove()
+      else if (!footer.isConnected) list.append(footer)
+    }
+
+    async function move(direction) {
+      if (loading || mine !== token) return
+      loading = true
+      const revision = turn
+      try {
+        const older = direction === 'older', adjacent = older || direction === 'newer'
+        const result = await read(older ? current.older : direction === 'newer' ? newer.at(-1) : undefined)
+        if (!result || mine !== token || direction === 'follow' && !bottom()) return
+        const { entries, ...page } = result
+        if (older) newer.push(current.cursor)
+        else if (adjacent) newer.pop()
+        else { newer.length = 0; shown = revision }
+
+        const keep = []
+        let room = capacity - entries.length
+        for (const node of adjacent ? older ? nodes : nodes.slice().reverse() : []) {
+          room -= node.n ?? 1
+          if (room < 0) break
+          if (older) keep.push(node)
+          else keep.unshift(node)
+        }
+        const viewTop = body.getBoundingClientRect().top
+        const anchor = keep.find(node => node.getBoundingClientRect().bottom > viewTop) ?? keep.at(-1)
+        const anchorTop = anchor?.getBoundingClientRect().top
+        nodes = items(entries)
+        current = page
+        const focused = document.activeElement
+        list.replaceChildren(...page.older ? [earlier] : [], ...(older ? [...nodes, ...keep] : [...keep, ...nodes]))
+        if (!list.children.length) list.append(el('p', { cls: 'none', textContent: 'まだ会話がありません' }))
+        controls()
+        if (list.contains(focused)) focused.focus({ preventScroll: true })
+        if (anchor) body.scrollTop += anchor.getBoundingClientRect().top - anchorTop
+        else body.scrollTop = direction === 'newer' ? 0 : body.scrollHeight
+      } finally {
+        loading = false
+      }
+      // Another turn may have come meanwhile.
+      follow()
+    }
+
+    const refresh = run(() => move('follow'))
+    const follow = () => { if (turn !== shown && !newer.length && bottom()) refresh() }
+    reading = live ? { follow, changed() { turn++; follow(); controls() } } : null
+    try { await move('latest') } catch (e) { if (mine === token) list.replaceChildren(el('p', { cls: 'none', textContent: e.message })) }
   }
 
   // The order of the tabs.
@@ -63,7 +131,7 @@ export default function ({ $, el, icon, ib, kind, copy, api, run, KIND, project,
     会話() {
       const s = focused()
       if (!s?.conversation) return none(s ? 'まだ会話がありません' : 'セッションを選んでください')
-      return talk(s.kind, s.conversation)
+      return talk(s.kind, s.conversation, [], true)
     },
   }
   // ---- Git, files and the note. For looking; the agents do the changing.
@@ -159,11 +227,12 @@ export default function ({ $, el, icon, ib, kind, copy, api, run, KIND, project,
     const mine = ++token
     const r = await api('/memory'), mb = n => n < 1024 ? `${n} MB` : `${(n / 1024).toFixed(1)} GB`
     if (mine !== token) return
-    const used = [...Object.entries(r.sessions).map(([id, n]) => [by(+id) ? `${project(by(+id).project)?.name ?? ''} · ${label(by(+id))}` : '', n]), ['Codexの共有サーバー', r.codex], ['utatane本体', r.core]].filter(x => x[1])
-    const ram = el('div', {}, el('h3', { textContent: `メモリ（空き ${mb(r.free)}）` }), el('table', {}, ...used.sort((a, b) => b[1] - a[1]).map(([t, n]) => el('tr', {}, el('td', { textContent: t }), el('td', { textContent: mb(n) })))))
+    const used = [...Object.entries(r.sessions).map(([id, n]) => [by(+id) ? `${project(by(+id).project)?.name ?? ''} · ${label(by(+id))}` : '', n]), ['Codexの共有サーバー', r.codex], ['PCの窓（WebView2）', r.window], ['utatane本体', r.core]].filter(x => x[1])
+    const ram = el('div', {}, el('h3', { textContent: `メモリ確保量（空き ${mb(r.free)}）` }), el('table', {}, ...used.sort((a, b) => b[1] - a[1]).map(([t, n]) => el('tr', {}, el('td', { textContent: t }), el('td', { textContent: mb(n) })))))
     const m = el('div'), c = el('div'), pick = el('select', { ariaLabel: '期間', onchange: () => { days = +pick.value; run(cost)(c) } }, ...[[1, '24時間'], [7, '7日'], [30, '30日']].map(([v, t]) => el('option', { value: v, textContent: t, selected: v === days })))
     const ask = run(async e => { const b = e.currentTarget; b.disabled = true; try { await api('/quota', {}) } finally { setTimeout(() => { b.disabled = false }, 8000) } })
     body.replaceChildren(ram, el('div', { cls: 'top' }, el('b', { cls: 'cut', textContent: '残り' }), ib('redo', '残りを更新', ask)), m, el('div', { cls: 'top' }, el('b', { textContent: '使用量の概算' }), pick), c)
+    body.scrollTop = 0
     meters.box = m; m.replaceChildren(...meters())
     await cost(c)
   }
@@ -203,14 +272,15 @@ export default function ({ $, el, icon, ib, kind, copy, api, run, KIND, project,
 
   const PICTURE = { 会話: 'talk', Git: 'git', ファイル: 'file', メモ: 'note', 予約: 'clock', 使用量: 'use' }
   function go(t, as = VIEWS[t]) {
+    reading = null
     tab = localStorage.tab = t
     box.hidden = false
     tabs.replaceChildren(...Object.keys(VIEWS).filter(t => t !== '使用量' || t === tab).map(t => { const b = el('button', { title: t, ariaLabel: t, onclick: () => go(t) }, icon(PICTURE[t]), t === tab && t); b.setAttribute('aria-pressed', t === tab); return b }), ib('x', '閉じる', close))
     return run(as)()
   }
-  const close = () => { token++; box.hidden = true; body.replaceChildren() }
+  const close = () => { reading = null; token++; box.hidden = true; body.replaceChildren() }
   box.replaceChildren(tabs, body)
-  let seen
+  let seen, turn
   const changed = {}
   return {
     toggle: () => box.hidden ? go(VIEWS[localStorage.tab] ? localStorage.tab : '会話') : close(),
@@ -225,10 +295,13 @@ export default function ({ $, el, icon, ib, kind, copy, api, run, KIND, project,
         if (tab === '使用量') meters.box?.replaceChildren(...meters())
         if (tab === '予約') jobs.box?.replaceChildren(...jobs())
       }
-      const s = focused(), now = `${s?.id} ${s?.conversation} ${s && state(s)}`
-      if (now === seen) return
-      seen = now
-      if (!box.hidden && (tab === '会話' || ['予約', 'Git', 'ファイル'].includes(tab) && changed.id !== s?.id || tab === 'メモ' && changed.project !== s?.project)) go(tab)
+      const s = focused(), now = `${s?.id} ${s?.conversation}`, nextTurn = `${s && state(s)} ${s?.answered}`
+      if (now === seen && nextTurn === turn) return
+      if (!box.hidden) {
+        if (tab === '会話' && now === seen) reading?.changed()
+        else if (tab === '会話' || ['予約', 'Git', 'ファイル'].includes(tab) && changed.id !== s?.id || tab === 'メモ' && changed.project !== s?.project) go(tab)
+      }
+      seen = now; turn = nextTurn
       changed.id = s?.id; changed.project = s?.project
     },
   }
