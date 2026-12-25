@@ -43,7 +43,8 @@ input,textarea{width:100%;padding:8px 10px;border:1px solid var(--line);border-r
 /* As wide as the icons, on the middle line of the dots, and fainter than what wants attention. */
 .asleep{width:16px;height:16px;margin:0 -4px 0 -3px;border:0;border-radius:0;color:var(--dim);opacity:.7}.asleep .icon{width:16px;height:16px}
 #main{flex:1;min-width:0;display:flex;flex-direction:column}
-#bar .cut{padding:0 4px}#bar>.dot{margin-left:6px}#bar>.asleep{margin-left:3px}#bar button:disabled{opacity:.3}
+#bar .cut{padding:0 4px}/* Either mark takes the same room, so that the title stays put. */
+#bar>.dot{margin:0 2px 0 6px}#bar>.asleep{margin:0 0 0 1px}.pane>header>.dot{margin-right:2px}.pane>header>.asleep{margin:0 0 0 -5px}#bar button:disabled{opacity:.3}
 #menu{display:none;position:relative}#menu.ask:after{content:"";position:absolute;top:9px;right:8px;width:9px;height:9px;border-radius:50%;background:var(--amber)}
 #ask{display:none;margin:0 8px 8px;padding:10px 12px;border:1px solid var(--amber);border-radius:8px;background:#f0b45a14}
 #ask p{margin:0 0 8px;max-height:9em;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-family:"Cascadia Mono","BIZ UDGothic",Menlo,monospace;font-size:13px}

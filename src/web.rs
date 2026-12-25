@@ -287,7 +287,7 @@ async fn push_add(Ax(app): S, Json(d): Json<push::Device>) -> Response {
 
 /// A body left unread makes Windows reset the connection under the answer.
 async fn push_test(Ax(app): S, _: Bytes) -> Response {
-    if app.push.devices().is_empty() {
+    if app.push.devices().is_empty() && !crate::tray::running() {
         return err(StatusCode::CONFLICT, "通知を受け取る端末がありません");
     }
     let wrong = store::announce(&app, 0, "通知のテスト", "Utatane から届きました").await;

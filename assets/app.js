@@ -509,7 +509,8 @@ const launch = run(async () => {
 })
 $('setup').onclick = () => menu('設定', [
   ['set', '起動オプション', launch],
-  ['bell', 'この端末で通知を受け取る', async () => { await subscribe(); await api('/push/test', {}); say('テスト通知を送りました') }],
+  // The core tells this PC by itself, and its window may not ask to be told.
+  !window.chrome?.webview && ['bell', 'この端末で通知を受け取る', async () => { await subscribe(); await api('/push/test', {}); say('テスト通知を送りました') }],
   ['send', 'テスト通知を送る', async () => { await api('/push/test', {}); say('送りました') }]])
 window.chrome?.webview?.addEventListener('message', e => { if (by(e.data)) open(e.data) })
 if (navigator.serviceWorker) navigator.serviceWorker.onmessage = e => { if (by(e.data)) open(e.data) }

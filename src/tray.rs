@@ -141,9 +141,30 @@ pub fn start(data: std::path::PathBuf, port: u16) {
     }).expect("thread");
 }
 
+/// Whether this PC is told of things too.
+pub fn running() -> bool {
+    TRAY.get().is_some()
+}
+
 pub fn tell(id: u32, title: &str, body: &str) {
     if let Some(t) = TRAY.get() {
         let _ = t.notes.send(Note { id, title: title.into(), body: body.into() });
         unsafe { PostMessageW(t.window as HWND, TELL, 0, 0) };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn this_pc_is_told_once_the_icon_runs() {
+        tell(1, "nobody", "hears this");
+        assert!(!running());
+        // No such window, so nothing is shown.
+        let (notes, rx) = mpsc::channel();
+        TRAY.set(Tray { window: 1, notes, data: "".into(), port: 0 }).ok();
+        tell(2, "title", "body");
+        assert!(running() && rx.try_recv().unwrap().id == 2 && rx.try_recv().is_err());
     }
 }
