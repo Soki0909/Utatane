@@ -50,7 +50,7 @@ const by = id => S.sessions.find(s => s.id === id)
 const project = id => S.projects.find(p => p.id === id)
 const state = s => s.state === 'live' ? s.doing : s.state
 const label = s => s.title || KIND[s.kind]
-const dot = s => el('i', { cls: `dot ${state(s)}`, title: STATE[state(s)] })
+const dot = s => el('i', { cls: `dot ${state(s)}`, title: STATE[state(s)] }, state(s) === 'asleep' && icon('doze'))
 
 // One dialog at a time. `fill` gets a function that closes it.
 function dialog(title, fill) {
@@ -463,7 +463,7 @@ function projectMenu(p) {
 }
 function sessionMenu(s) {
   menu(label(s), [['name', '名前を変える', () => text('セッションの名前（空なら自動の題名）', label(s), name => command({ do: 'rename_session', id: s.id, name }))],
-    s.state !== 'live' ? ['play', '再開', () => open(s.id, true)] : s.kind !== 'shell' && ['moon', '休眠', () => api(`/s/${s.id}/sleep`, {})],
+    s.state !== 'live' ? ['play', '再開', () => open(s.id, true)] : s.kind !== 'shell' && ['doze', '休眠', () => api(`/s/${s.id}/sleep`, {})],
     s.conversation && ['archive', 'アーカイブ', () => {
       const go = () => api(`/s/${s.id}/archive`, {}), n = S.queue.filter(q => q.session === s.id).length
       if (s.state !== 'live' && !n) return go()
@@ -509,7 +509,8 @@ const launch = run(async () => {
 })
 $('setup').onclick = () => menu('設定', [
   ['set', '起動オプション', launch],
-  ['bell', 'この端末で通知を受け取る', async () => { await subscribe(); await api('/push/test', {}); say('テスト通知を送りました') }],
+  // The core tells this PC by itself, and its window may not ask to be told.
+  !window.chrome?.webview && ['bell', 'この端末で通知を受け取る', async () => { await subscribe(); await api('/push/test', {}); say('テスト通知を送りました') }],
   ['send', 'テスト通知を送る', async () => { await api('/push/test', {}); say('送りました') }]])
 window.chrome?.webview?.addEventListener('message', e => { if (by(e.data)) open(e.data) })
 if (navigator.serviceWorker) navigator.serviceWorker.onmessage = e => { if (by(e.data)) open(e.data) }
