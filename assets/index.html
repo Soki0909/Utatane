@@ -75,7 +75,7 @@ body.phone button{min-height:44px;min-width:44px;font-size:15px}
 .phone #side{position:fixed;inset:0 15vw 0 0;width:auto;z-index:2;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);transform:translateX(-100%);visibility:hidden;transition:transform .18s,visibility .18s}
 .phone.open #side{transform:none;visibility:visible;box-shadow:0 0 0 100vw #000a}
 .phone #keys,.phone #send{display:flex}
-.phone #keys button{border:1px solid var(--line);background:var(--up)}
+.phone #keys button{padding:0 5px;border:1px solid var(--line);background:var(--up)}#keys .all{position:sticky;right:0;margin-left:auto}
 #panel{width:min(460px,42vw);flex:none;display:flex;flex-direction:column;border-left:1px solid var(--line);background:var(--up)}#panel[hidden]{display:none}
 #panel nav{display:flex;padding:6px;overflow-x:auto;flex:none;border-bottom:1px solid var(--line)}#panel nav>:last-child{margin-left:auto}#panel nav [aria-pressed]{display:flex;align-items:center;justify-content:center;gap:6px;color:var(--dim)}#panel nav [aria-pressed=true]{color:var(--text)}
 [aria-pressed=true]{background:#7db4ff26}
