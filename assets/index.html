@@ -45,7 +45,7 @@ input,textarea{width:100%;padding:8px 10px;border:1px solid var(--line);border-r
 #main{flex:1;min-width:0;display:flex;flex-direction:column}
 #bar .cut{padding:0 4px}/* Either mark takes the same room, so that the title stays put. */
 #bar>.dot{margin:0 2px 0 6px}#bar>.asleep{margin:0 0 0 1px}.pane>header>.dot{margin-right:2px}.pane>header>.asleep{margin:0 0 0 -5px}#bar button:disabled{opacity:.3}
-#menu{display:none;position:relative}#menu.ask:after{content:"";position:absolute;top:9px;right:8px;width:9px;height:9px;border-radius:50%;background:var(--amber)}
+.ib[hidden]{display:none}#menu{display:none;position:relative}#menu.ask:after{content:"";position:absolute;top:9px;right:8px;width:9px;height:9px;border-radius:50%;background:var(--amber)}
 #ask{display:none;margin:0 8px 8px;padding:10px 12px;border:1px solid var(--amber);border-radius:8px;background:#f0b45a14}
 #ask p{margin:0 0 8px;max-height:max(9em,30vh);overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-family:"Cascadia Mono","BIZ UDGothic",Menlo,monospace;font-size:13px}
 #ask div{display:flex;gap:8px;justify-content:flex-end}
@@ -71,7 +71,7 @@ dialog .items{display:grid;gap:4px}dialog .items button:not(.ib){display:flex;al
 dialog footer{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
 .danger{color:var(--red)}
 body.phone button{min-height:44px;min-width:44px;font-size:15px}
-.phone #menu{display:grid}.phone #right,.phone #below{display:none}.phone .was .ib.touch{display:grid}
+.phone #bar{gap:0;padding:4px}.phone #menu{display:grid}.phone #right,.phone #below{display:none}.phone .was .ib.touch{display:grid}
 .phone #side{position:fixed;inset:0 15vw 0 0;width:auto;z-index:2;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);transform:translateX(-100%);visibility:hidden;transition:transform .18s,visibility .18s}
 .phone.open #side{transform:none;visibility:visible;box-shadow:0 0 0 100vw #000a}
 .phone #keys,.phone #send{display:flex}
@@ -144,7 +144,7 @@ details{color:var(--dim)}details div{overflow-wrap:anywhere;padding:2px 0 2px 14
 <symbol id=i-shell viewBox="0 0 24 24"><path d="M3 5h18v14H3zM7 9.5 9.5 12 7 14.5M12 14.5h4"/></symbol></svg>
 <aside id=side><header><label id=find><svg class=icon aria-hidden=true><use href="#i-find"/></svg><input type=search aria-label="会話を探す"></label><button id=setup class=ib title="設定" aria-label="設定"><svg class=icon aria-hidden=true><use href="#i-set"/></svg></button><button id=add class=ib title="Projectを追加" aria-label="Projectを追加"><svg class=icon aria-hidden=true><use href="#i-add"/></svg></button></header><div id=open role=group aria-label="開いているセッション"></div><div id=list></div><button id=corner aria-label="残り枠とPCの状態。押すと詳しく表示"><span id=left></span><span id=pc></span></button></aside>
 <div id=main>
-<header id=bar><button id=menu class=ib title="一覧を開く" aria-label="一覧を開く"><svg class=icon aria-hidden=true><use href="#i-menu"/></svg></button><i id=doing></i><span class=cut id=title></span><button id=queued hidden aria-label="予約"></button><button id=last class=ib title="最後の回答をコピー" aria-label="最後の回答をコピー"><svg class=icon aria-hidden=true><use href="#i-copy"/></svg></button><button id=right class=ib title="右に並べる" aria-label="右に並べる"><svg class=icon aria-hidden=true><use href="#i-right"/></svg></button><button id=below class=ib title="下に並べる" aria-label="下に並べる"><svg class=icon aria-hidden=true><use href="#i-below"/></svg></button><button id=more class=ib title="操作" aria-label="操作"><svg class=icon aria-hidden=true><use href="#i-more"/></svg></button><button id=talk class=ib title="パネル" aria-label="パネル"><svg class=icon aria-hidden=true><use href="#i-panel"/></svg></button></header>
+<header id=bar><button id=menu class=ib title="一覧を開く" aria-label="一覧を開く"><svg class=icon aria-hidden=true><use href="#i-menu"/></svg></button><i id=doing></i><span class=cut id=title></span><button id=queued hidden aria-label="予約"></button><button id=nap class=ib hidden title="休眠" aria-label="休眠"><svg class=icon aria-hidden=true><use href="#i-doze"/></svg></button><button id=last class=ib title="最後の回答をコピー" aria-label="最後の回答をコピー"><svg class=icon aria-hidden=true><use href="#i-copy"/></svg></button><button id=right class=ib title="右に並べる" aria-label="右に並べる"><svg class=icon aria-hidden=true><use href="#i-right"/></svg></button><button id=below class=ib title="下に並べる" aria-label="下に並べる"><svg class=icon aria-hidden=true><use href="#i-below"/></svg></button><button id=more class=ib title="操作" aria-label="操作"><svg class=icon aria-hidden=true><use href="#i-more"/></svg></button><button id=talk class=ib title="パネル" aria-label="パネル"><svg class=icon aria-hidden=true><use href="#i-panel"/></svg></button></header>
 <section id=ask aria-live=polite></section>
 <main id=panes></main><div id=msg role=status></div>
 <div id=keys aria-label="特殊キー"></div>
