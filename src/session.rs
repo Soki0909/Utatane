@@ -37,7 +37,12 @@ pub enum Happened {
 #[derive(Clone, Serialize)]
 pub struct Ask {
     pub n: u32,
+    /// Its beginning, if it is `long`: every page is sent this again at each change.
     pub text: String,
+    /// The page asks for the rest with `question`, and lets nobody allow it before.
+    long: bool,
+    #[serde(skip)]
+    whole: Arc<str>,
     /// A plain yes or no, so buttons will do. Otherwise the terminal must be opened.
     plain: bool,
     /// Somebody typed since, so a key could now mean something else.
@@ -46,6 +51,14 @@ pub struct Ask {
     /// Codex's own request id. The others are answered with a key.
     #[serde(skip)]
     request: Option<serde_json::Value>,
+}
+
+impl Ask {
+    fn says(&mut self, whole: &str) {
+        self.text = whole.chars().take(4000).collect();
+        self.long = self.text.len() < whole.len();
+        self.whole = whole.into();
+    }
 }
 
 /// What the agent says it is doing. `Unknown` until it has said anything.
@@ -622,7 +635,7 @@ impl Session {
     /// `request` is Codex's id for it. Without one, a key in the terminal answers.
     pub fn asks(&self, text: String, plain: bool, request: Option<serde_json::Value>) {
         let mut i = self.inner.lock().unwrap();
-        let known = i.ask.as_ref().is_some_and(|a| a.text == text && a.request == request);
+        let known = i.ask.as_ref().is_some_and(|a| *a.whole == *text && a.request == request);
         if known {
             return;
         }
@@ -633,9 +646,9 @@ impl Session {
         };
         let new = n != i.asked;
         i.asked = n;
-        // Nobody should allow what they cannot read to its end.
-        let whole = text.chars().count() <= 4000;
-        i.ask = Some(Ask { n, text: text.chars().take(4000).collect(), plain: plain && whole, touched: false, request });
+        let mut a = Ask { n, text: String::new(), long: false, whole: "".into(), plain, touched: false, request };
+        a.says(&text);
+        i.ask = Some(a);
         i.doing = Doing::Waiting;
         if new {
             let _ = self.home.events.send((self.id, Happened::Asks(n)));
@@ -645,6 +658,11 @@ impl Session {
 
     pub fn asked_by(&self, request: &serde_json::Value) -> bool {
         self.inner.lock().unwrap().ask.as_ref().is_some_and(|a| a.request.as_ref() == Some(request))
+    }
+
+    /// All of question `n`, for nobody should allow what they cannot read to its end.
+    pub fn question(&self, n: u32) -> Option<Arc<str>> {
+        self.inner.lock().unwrap().ask.as_ref().filter(|a| a.n == n).map(|a| a.whole.clone())
     }
 
     /// The user's own answer to question `n`. Returns the request to answer for Codex.
@@ -975,10 +993,10 @@ impl Session {
                 let full = me.conversation().and_then(|c| crate::talk::asked(&c, &short));
                 {
                     let mut i = me.inner.lock().unwrap();
-                    let Some(a) = i.ask.as_mut().filter(|a| a.text == short && !a.touched) else { return };
+                    let Some(a) = i.ask.as_mut().filter(|a| *a.whole == *short && !a.touched) else { return };
                     if let Some(f) = full {
-                        a.plain = f.chars().count() <= 4000;
-                        a.text = f.chars().take(4000).collect();
+                        a.plain = true;
+                        a.says(&f);
                         me.home.touch();
                         return;
                     }
@@ -1424,6 +1442,22 @@ mod tests {
         // Once it takes messages, a question is about what it does.
         s.told(b"7501;state=blocked:kind=permission:app=antigravity:msg=bHM=");
         assert!(s.info().ask.is_some_and(|a| a.plain));
+    }
+
+    #[test]
+    fn a_long_question_has_buttons_and_can_be_read_to_its_end() {
+        let s = claude();
+        let long = format!("{}終わり", "あ".repeat(5000));
+        s.asks(long.clone(), true, Some(json!(1)));
+        let a = s.info().ask.unwrap();
+        assert!(a.plain && a.long && a.text.chars().count() == 4000);
+        assert_eq!(s.question(a.n).as_deref(), Some(&*long));
+        assert!(s.question(a.n + 1).is_none());
+        // Another one that only ends differently is another one.
+        s.asks(format!("{long}。"), true, Some(json!(1)));
+        assert_eq!(s.info().ask.unwrap().n, a.n + 1);
+        s.asks("short".into(), true, Some(json!(2)));
+        assert!(s.info().ask.is_some_and(|a| a.plain && !a.long));
     }
 
     #[test]

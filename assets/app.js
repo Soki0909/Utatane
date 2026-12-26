@@ -411,9 +411,18 @@ function bar() {
   }
   if (!q) return
   const answer = allow => run(() => command({ do: 'answer', id: q.id, ask: q.ask.n, allow }))
-  $('ask').replaceChildren(el('b', { textContent: `${project(q.project)?.name ?? ''} · ${label(q)} が確認を求めています` }), el('p', { textContent: q.ask.text }),
+  const text = el('p', { textContent: q.ask.text }), go = el('button', { cls: 'go', textContent: '許可', disabled: q.ask.long, onclick: answer(true) })
+  // Nobody should allow what they cannot read to its end.
+  if (q.ask.long) {
+    const more = el('button', { textContent: '全文を読み込む', onclick: run(async () => {
+      more.disabled = true
+      try { text.textContent = await api(`/s/${q.id}/ask/${q.ask.n}`); go.disabled = false } finally { more.disabled = false }
+    }) })
+    text.append('…\n', more); more.click()
+  }
+  $('ask').replaceChildren(el('b', { textContent: `${project(q.project)?.name ?? ''} · ${label(q)} が確認を求めています` }), text,
     el('div', {}, q.id !== focus && el('button', { textContent: '開く', onclick: () => open(q.id) }),
-      ...q.ask.plain ? [el('button', { cls: 'box', textContent: '拒否', onclick: answer(false) }), el('button', { cls: 'go', textContent: '許可', onclick: answer(true) })] : []))
+      ...q.ask.plain ? [el('button', { cls: 'box', textContent: '拒否', onclick: answer(false) }), go] : []))
 }
 
 // ---- commands

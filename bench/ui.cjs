@@ -87,6 +87,17 @@ for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || ke
     await g.screenshot({ path: path.join(out, 'pc.png') })
     await g.click('#ask button:has-text("拒否")'); await g.waitForTimeout(500)
     check('and goes once answered', !await g.locator('#ask').isVisible())
+    // One too long for the state, on a phone: read to its end, and only then allowed.
+    {
+    const c = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, storageState: await ctx.storageState() }), h = await c.newPage(); watch(h)
+    let give; const held = new Promise(r => { give = r }); await h.route('**/ask/*', async r => { await held; await r.continue() })
+    await h.goto(g.url()); await h.waitForTimeout(1500)
+    await g.locator('.pane.on .term').click(); await g.keyboard.type(ask(`'+'long '.repeat(2000)+'THE END`)); await h.waitForSelector('#ask button:has-text("許可")', { timeout: 8000 })
+    const yes = h.locator('#ask button:has-text("許可")'), early = await yes.isDisabled(); give()
+    await h.waitForSelector('#ask >> text=THE END', { timeout: 5000 }); await h.waitForTimeout(200)
+    const box = await yes.boundingBox(); await h.screenshot({ path: path.join(out, 'phone-long.png') })
+    check('a long question can be read and answered on a phone', early && await yes.isEnabled() && box.y + box.height < 844 && box.x + box.width <= 390, JSON.stringify([early, box]))
+    await h.click('#ask button:has-text("拒否")'); await h.waitForTimeout(500); check('and goes once answered there', !await h.locator('#ask').isVisible()); await c.close() }
     check('an old answer is refused', (await api('/do', { do: 'answer', id: 4, ask: 1, allow: false }))[0] === 409)
     await g.reload(); await g.waitForTimeout(1500)
     check('and folds the Projects again', await g.locator('#list [aria-expanded=true]').count() === 0); await unfold()
