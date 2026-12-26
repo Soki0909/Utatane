@@ -534,6 +534,9 @@ if (navigator.serviceWorker) navigator.serviceWorker.onmessage = e => { if (by(e
 
 const keys = { Esc: '\x1b', '⏎': '\r', Tab: '\t', '⇧Tab': '\x1b[Z', '^C': '\x03', '↑': '\x1b[A', '↓': '\x1b[B', '←': '\x1b[D', '→': '\x1b[C' }
 for (const [l, k] of Object.entries(keys)) $('keys').append(el('button', { textContent: l, onclick: () => input(k) }))
+// All the others, loaded when first wanted.
+let board
+$('keys').append(el('button', { cls: 'all', textContent: 'その他', onclick: run(async () => (board ??= (await import('/keys.js')).default({ $, el, icon, input }))()) }))
 const draft = $('text')
 let drafting
 function drafts() {

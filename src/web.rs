@@ -535,6 +535,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/fit.mjs", get(move || async move { asset(js, include_bytes!("../assets/fit.mjs.gz")) }))
         .route("/xterm.css", get(|| async { asset("text/css", include_bytes!("../assets/xterm.css.gz")) }))
         .route("/panel.js", get(move || async move { page(js, include_str!("../assets/panel.js")) }))
+        .route("/keys.js", get(move || async move { page(js, include_str!("../assets/keys.js")) }))
         .route("/sw.js", get(move || async move { page(js, include_str!("../assets/sw.js")) }))
         .route("/manifest.json", get(|| async { page("application/manifest+json", include_str!("../assets/manifest.json")) }))
         .route("/icon-180.png", get(|| async { icon(include_bytes!("../assets/icon-180.png")) }))
