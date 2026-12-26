@@ -48,20 +48,22 @@ pub fn unshelve(id: &str) -> Result<(), String> {
 
 /// The npm shim costs a cmd and a node per process; the program is beside it.
 pub fn program() -> PathBuf {
-    fn find(d: &Path, depth: u8) -> Option<PathBuf> {
-        let mut dirs = vec![];
-        for e in std::fs::read_dir(d).ok()?.flatten() {
-            if e.file_name().eq_ignore_ascii_case("codex.exe") {
-                return Some(e.path());
-            }
-            if e.path().is_dir() {
-                dirs.push(e.path());
-            }
-        }
-        dirs.iter().filter(|_| depth > 0).find_map(|d| find(d, depth - 1))
-    }
     let shim = crate::mcp::resolve("codex");
     shim.parent().and_then(|d| find(&d.join("node_modules/@openai"), 7)).unwrap_or(shim)
+}
+
+fn find(d: &Path, depth: u8) -> Option<PathBuf> {
+    let mut dirs = vec![];
+    for e in std::fs::read_dir(d).ok()?.flatten() {
+        if e.file_name().eq_ignore_ascii_case("codex.exe") {
+            return Some(e.path());
+        }
+        // An update leaves the old one in `.codex-…` while it runs, and that comes first.
+        if e.path().is_dir() && !e.file_name().to_string_lossy().starts_with('.') {
+            dirs.push(e.path());
+        }
+    }
+    dirs.iter().filter(|_| depth > 0).find_map(|d| find(d, depth - 1))
 }
 
 impl Hub {
@@ -457,6 +459,21 @@ async fn run(program: &Path, arg: &str, secs: u64) -> Res<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_an_update_left_behind_is_not_started() {
+        let d = std::env::temp_dir().join(format!("utatane-codex-{}", std::process::id()));
+        for n in [".codex-gone", "codex"] {
+            std::fs::create_dir_all(d.join(n).join("vendor/bin")).unwrap();
+            std::fs::write(d.join(n).join("vendor/bin/codex.exe"), "").unwrap();
+        }
+        let found = find(&d, 7);
+        std::fs::remove_dir_all(d.join("codex")).unwrap();
+        let old_only = find(&d, 7);
+        std::fs::remove_dir_all(&d).unwrap();
+        assert_eq!(found, Some(d.join("codex").join("vendor/bin").join("codex.exe")));
+        assert_eq!(old_only, None);
+    }
 
     #[test]
     fn only_a_folder_of_its_own_is_trusted() {
