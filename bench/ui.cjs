@@ -263,6 +263,38 @@ for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || ke
     check('launch options are kept', JSON.parse(fs.readFileSync(path.join(tmp, 'data/settings.json'))).args.claude.join() === '--model,opus' && JSON.parse(fs.readFileSync(path.join(tmp, 'data/settings.json'))).consent === false)
     await g.click('#panel nav [aria-label="予約"]'); check('a shell takes no messages', await g.locator('#panel form').count() === 0)
     await g.click('#panel nav [aria-label="閉じる"]')
+    // To sleep in one press, wide and on a phone; and not while something would be lost.
+    {
+    const nap = '[aria-label="休眠"]', id = JSON.parse((await api('/s', { kind: 'agy', cwd: roots[0] }))[1]).id, is = async () => (await g.evaluate(() => fetch('/api/s').then(r => r.json()))).find(s => s.id === id)
+    const until = (k, v) => g.waitForFunction(([id, k, v]) => fetch('/api/s').then(r => r.json()).then(a => a.find(s => s.id === id)[k] === v), [id, k, v], { timeout: 9000, polling: 200 })
+    const type = t => g.evaluate(([id, t]) => new Promise(r => { const ws = new WebSocket(`ws://${location.host}/ws/${id}`); ws.onopen = () => { ws.send(new TextEncoder().encode(t)); setTimeout(() => { ws.close(); r() }, 300) } }), [id, t])
+    const tell = async (e, doing) => { await type(`node -e "fetch(process.env.UTATANE_URL+'/event',{method:'POST',headers:{'content-type':'application/json','x-utatane-session':process.env.UTATANE_SESSION,authorization:'Bearer '+process.env.UTATANE_KEY},body:JSON.stringify({hookEventName:'${e}'})})"\r`); await until('doing', doing) }
+    const see = p => p.evaluate(id => { location.hash = id }, id).then(() => p.reload()).then(() => p.waitForSelector('.pane.on .xterm-rows'))
+    const wakes = async () => { await g.waitForTimeout(1000); await api(`/s/${id}/wake`, {}); await until('state', 'live'); await g.waitForTimeout(800); await tell('Stop', 'idle') }
+    const refused = async why => { await g.click(`.pane.on ${nap}`); await g.waitForFunction(w => document.querySelector('#msg').textContent.includes(w), why, { timeout: 3000 }).catch(() => {}); return (await is()).state === 'live' && (await g.innerText('#msg')).includes(why) }
+    await see(g); await tell('UserPromptSubmit', 'working')
+    check('each title has its own button to sleep, and a shell none', await g.locator('.pane').count() === 2 && await g.locator(`.pane.on > header ${nap}:visible`).count() === 1 && await g.locator(`${nap}:visible`).count() === 1)
+    check('one at work stays awake and says why', await refused('作業中'), await g.innerText('#msg')); await tell('Stop', 'idle'); await type('x')
+    check('and so does one with text not sent', await refused('書きかけの文がある'), await g.innerText('#msg')); await g.screenshot({ path: path.join(out, 'nap-split.png') }); await type('\x7f')
+    // From the other pane the first press both goes there and does it.
+    await g.locator('.pane:not(.on) .term').click(); await g.click(`.pane:not(.on) ${nap}`)
+    const slept = await g.waitForSelector('.pane.on .bird', { timeout: 5000 }).then(() => true, () => false)
+    check('one press puts it to sleep, from another pane too', slept && (await is()).state === 'asleep' && await g.locator(`${nap}:visible`).count() === 0 && await g.innerText('#msg') === '', await g.innerText('#msg'))
+    await wakes(); await g.click('.pane:not(.on) [aria-label="この区画を外す"]'); await g.waitForSelector(`#bar ${nap}:visible`)
+    check('alone, the button is beside the title above', await g.locator(`${nap}:visible`).count() === 1); await g.screenshot({ path: path.join(out, 'nap.png') })
+    await g.click('#more'); check('the menu does not repeat it', await g.locator('dialog button:has-text("名前を変える")').count() === 1 && await g.locator('dialog button:has-text("休眠")').count() === 0); await g.keyboard.press('Escape')
+    for (const width of [360, 390]) {
+      const c = await browser.newContext({ viewport: { width, height: 740 }, hasTouch: true, isMobile: true, storageState: await ctx.storageState() }), h = await c.newPage(); watch(h)
+      await h.goto(g.url()); await see(h); await h.waitForTimeout(400)
+      const title = await h.locator('#title').boundingBox(), fits = await h.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('#bar button')].every(b => !b.offsetParent || b.offsetWidth >= 44 && b.offsetHeight >= 44))
+      check(`on a phone ${width} wide the title keeps its room`, fits && title.width >= width - 260, `${title.width}`); await h.screenshot({ path: path.join(out, `nap-${width}.png`) })
+      const at = await h.locator('#last').boundingBox(); await h.tap(`#bar ${nap}`)
+      const slept = await h.waitForSelector('.pane.on .bird', { timeout: 5000 }).then(() => true, () => false), then = await h.locator('#last').boundingBox()
+      check('and one tap puts it to sleep, moving no other button', slept && (await is()).state === 'asleep' && at.x === then.x, await h.innerText('#msg')); await h.screenshot({ path: path.join(out, `nap-${width}-asleep.png`) })
+      await c.close(); await wakes()
+    }
+    await api(`/s/${id}/close`, {}); await g.waitForFunction(() => document.querySelectorAll('#open .row').length === 2, null, { timeout: 5000 }).catch(() => {})
+    await g.click('#open .row >> nth=0'); await g.click('#right'); await g.locator('dialog .items button').first().click(); await g.waitForTimeout(800); await unfold() }
     // An asleep one, for its page has no terminal to start.
     await g.evaluate(b => fetch('/api/do', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }), { do: 'import', closed: [], quota: {}, sessions: [{ kind: 'claude', id: uid(1), cwd: roots[0], title: 'ママレードの話', at: 1 }] })
     let woken = 0; await g.route('**/wake', r => { woken++; return r.fulfill({ status: 204 }) })
@@ -347,6 +379,57 @@ for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || ke
     await p.fill('#text', `node "${path.join(tmp, 'mouse.cjs')}"`); await p.tap('#send button:not([type=button])'); await p.waitForFunction(() => document.querySelector('.xterm-rows').textContent.startsWith('OWN'), null, { timeout: 9000 })
     await p.touchscreen.tap(150, box.y + 100); await finger('touchStart', box.y + 60); for (let y = 90; y <= 390; y += 30) { await finger('touchMove', box.y + y); await p.waitForTimeout(16) } await p.waitForTimeout(150); await finger('touchEnd'); await p.waitForTimeout(600)
     const own = await shows(); check('a program of its own screen gets it as a wheel', +own.match(/up(\d+)/)?.[1] >= 10 && own.includes('other0'), own.trim().slice(0, 40)); await p.waitForTimeout(5000)
+    // Every key of a PC, each sent by itself, on the narrowest and a common phone.
+    {
+    const asked = []; ctx.on('request', r => asked.push(r.url()))
+    for (const width of [360, 390]) {
+      const c = await browser.newContext({ viewport: { width, height: 640 }, hasTouch: true, isMobile: true, storageState: await ctx.storageState() }), h = await c.newPage(), got = [], loaded = []; watch(h)
+      h.on('request', r => loaded.push(new URL(r.url()).pathname)); h.on('websocket', w => /\/ws\//.test(w.url()) && w.on('framesent', f => typeof f.payload !== 'string' && got.push(f.payload.toString('latin1'))))
+      await h.goto(link); await h.waitForSelector('.pane'); await h.evaluate(() => { const s = [...document.querySelectorAll('#open .row')].find(x => x.textContent.includes('alpha') && x.textContent.includes('シェル')); s.click() }); await h.waitForSelector('.pane .xterm-rows'); await h.waitForTimeout(800)
+      const more = h.locator('#keys button:has-text("その他")'), box = await more.boundingBox()
+      check(`${width}: the way to all keys is in view, and nothing of them loaded`, box.x >= 0 && box.x + box.width <= width && box.height >= 44 && !loaded.includes('/keys.js') && await h.locator('#kbd').count() === 0); await h.screenshot({ path: path.join(out, `keys-${width}-closed.png`) })
+      await h.fill('#text', '書きかけ'); await more.tap(); await h.waitForSelector('#kbd >> visible=true'); await h.waitForTimeout(400); got.length = 0
+      const tap = k => h.tap(`#kbd [data-key=${JSON.stringify(k)}]`), sends = async (...k) => { for (const x of k) await tap(x); return got.splice(0).join('|') }
+      const sizes = await h.$$eval('#kbd button', b => b.map(x => [x.offsetWidth, x.offsetHeight, x.scrollWidth > x.offsetWidth, x.getBoundingClientRect().right])), term = await h.locator('.pane .term').boundingBox()
+      check(`${width}: each can be hit, and the terminal stays in view`, sizes.every(([w, y, over, right]) => w >= 30 && y >= 44 && !over && right <= width) && term.height >= 270 && await h.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.body.scrollHeight <= innerHeight) && !await h.locator('#send').isVisible(), `${Math.min(...sizes.map(s => s[0]))} × ${Math.min(...sizes.map(s => s[1]))}, ${term.height}`)
+      await h.screenshot({ path: path.join(out, `keys-${width}.png`) }); await tap('Shift'); await h.screenshot({ path: path.join(out, `keys-${width}-shift.png`) }); await tap('Shift'); await tap('Fn'); await h.screenshot({ path: path.join(out, `keys-${width}-fn.png`) })
+      check(`${width}: so do the names under Fn`, await h.$$eval('#kbd button', b => b.every(x => x.scrollWidth <= x.offsetWidth))); await tap('Fn')
+      if (width === 390) { await h.setViewportSize({ width: 740, height: 360 }); await h.waitForTimeout(300); await h.screenshot({ path: path.join(out, 'keys-wide.png') }); check('on its side a phone still shows the terminal', (await h.locator('.pane .term').boundingBox()).height >= 80); await c.close(); continue }
+      const want = async (what, k, bytes) => { const r = await sends(...k); check(`keys: ${what}`, r === bytes, JSON.stringify(r)) }
+      await want('1 and 2, with nothing after them', ['1!', '2"'], '1|2')
+      await want('every letter', [...'qwertyuiopasdfghjklzxcvbnm'], [...'qwertyuiopasdfghjklzxcvbnm'].join('|'))
+      await want('digits and signs', ['3#', '4$', '5%', '6&', "7'", '8(', '9)', '0', '-=', '^~', '\\|', '@`', '[{', ']}', ':*', '_', ';+', ',<', '.>', '/?', ' '], [...'34567890-^\\@[]:_;,./ '].join('|'))
+      const upper = []; for (const k of ['1!', '2"', '3#', '4$', '5%', '6&', "7'", '8(', '9)', '-=', '^~', '\\|', '@`', '[{', ']}', ':*', ';+', ',<', '.>', '/?', 'a']) upper.push(await sends('Shift', k)); check('keys: Shift makes the other sign', upper.join('') === '!"#$%&\'()=~|`{}*+<>?A', upper.join(''))
+      await want('Shift is for one key only', ['Shift', 'a', 'a'], 'A|a')
+      await want('Esc, Tab, Enter, Backspace', ['Esc', 'Tab', 'Enter', 'Backspace'], '\x1b|\t|\r|\x7f')
+      await want('back with Tab, a new line with Enter', ['Shift', 'Tab', 'Shift', 'Enter'], '\x1b[Z|\x1b\r')
+      await want('arrows', ['ArrowLeft', 'ArrowUp', 'ArrowDown', 'ArrowRight'], '\x1b[D|\x1b[A|\x1b[B|\x1b[C')
+      const fn = []; for (const k of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Backspace']) fn.push(await sends('Fn', k)); check('keys: Home, End, the pages and Delete', fn.join('|') === '\x1b[H|\x1b[F|\x1b[5~|\x1b[6~|\x1b[3~', JSON.stringify(fn))
+      const f = []; for (const k of ['1!', '2"', '3#', '4$', '5%', '6&', "7'", '8(', '9)', '0', '-=', '^~']) f.push(await sends('Fn', k)); check('keys: F1 to F12', f.join('|') === ['OP', 'OQ', 'OR', 'OS', '[15~', '[17~', '[18~', '[19~', '[20~', '[21~', '[23~', '[24~'].map(x => '\x1b' + x).join('|'), JSON.stringify(f))
+      await want('Ctrl', ['Ctrl', 'r', 'Ctrl', '[{', 'Ctrl', ' ', 'Ctrl', '_', 'c'], '\x12|\x1b|\0|\x1f|c')
+      await want('Alt', ['Alt', 'b', 'Alt', 'Enter'], '\x1bb|\x1b\r')
+      await want('several at once', ['Ctrl', 'ArrowRight', 'Ctrl', 'Shift', 'ArrowUp', 'Ctrl', 'Alt', 'x', 'Shift', 'Fn', '5%'], '\x1b[1;5C|\x1b[1;6A|\x1b\x18|\x1b[15;2~')
+      await want('one held is let go by a second press', ['Ctrl', 'Ctrl', 'a'], 'a')
+      await want('and it arrives', ['Ctrl', 'c', ...'echo', ' ', ...'key', '-=', '4$', '2"', 'Enter'], '\x03|e|c|h|o| |k|e|y|-|4|2|\r')
+      check('keys: in the shell', await h.waitForFunction(() => (document.querySelector('.xterm-rows').textContent.match(/key-42/g) ?? []).length >= 2, null, { timeout: 5000 }).then(() => true, () => false)); got.length = 0
+      // By a reader, which clicks and does not touch.
+      await h.evaluate(() => document.querySelector('#kbd [data-key="1!"]').click()); check('keys: a reader can press one', got.splice(0).join() === '1'); await sends('Backspace')
+      // Clicks of overlapping touches, however late and in whatever order; and none that never came is held against a reader.
+      const events = list => h.evaluate(async l => { for (const [t, k] of l) if (t === 'wait') await new Promise(r => setTimeout(r, k)); else document.querySelector(`#kbd [data-key=${JSON.stringify(k)}]`).dispatchEvent(new PointerEvent(t, { bubbles: true, pointerType: 'touch' })) }, list).then(() => got.splice(0).join('|'))
+      const down = k => ['pointerdown', k], up = k => ['pointerup', k], click = k => ['click', k], wait = n => ['wait', n], once = async (what, list, bytes) => { const r = await events(list); check(`keys: ${what}`, r === bytes, JSON.stringify(r)) }
+      await once('two thumbs that overlap send each once', [down('a'), down('l'), up('a'), up('l'), click('a'), click('l')], 'a|l')
+      await once('and so in the other order', [down('a'), down('l'), up('l'), up('a'), click('l'), click('a')], 'a|l')
+      await once('one key twice, its clicks after both', [down('a'), up('a'), down('a'), up('a'), click('a'), click('a')], 'a|a')
+      await once('a long press sends one', [down('1!'), wait(900), up('1!'), click('1!')], '1')
+      await once('a click that never came costs a reader none', [down('a'), up('a'), wait(800), click('a'), click('a')], 'a|a|a')
+      await sends('Ctrl', 'c')
+      await h.evaluate(() => { [...document.querySelectorAll('.project button')].find(x => x.textContent === 'alpha').click(); [...document.querySelectorAll('#list > .row')].find(x => x.textContent.includes('ママレード')).click() }); await h.waitForSelector('.pane .bird'); await h.waitForTimeout(200)
+      await want('nothing is sent to one that sleeps', ['1!', 'Enter'], ''); check('and it says so', (await h.innerText('#msg')) !== '', await h.innerText('#msg')); await h.screenshot({ path: path.join(out, 'keys-asleep.png') })
+      await h.evaluate(() => { const s = [...document.querySelectorAll('#open .row')].find(x => x.textContent.includes('alpha') && x.textContent.includes('シェル')); s.click() }); await h.waitForTimeout(500)
+      await tap('Close'); check('closing it brings back the draft', !await h.locator('#kbd').isVisible() && await h.inputValue('#text') === '書きかけ' && await more.isVisible())
+      await more.tap(); check('and it opens again, letting go of what was held', await h.locator('#kbd').isVisible() && await h.locator('#kbd [aria-pressed=true]').count() === 0 && loaded.filter(p => p === '/keys.js').length === 1); await c.close()
+    }
+    check('a PC never loads them', !asked.some(u => u.endsWith('/keys.js'))) }
     // A message to one that sleeps goes by the queue, which wakes it.
     const sent = []; await p.route('**/api/do', r => { sent.push(r.request().postDataJSON()); return r.fulfill({ status: 204 }) })
     await p.tap('#menu'); await p.waitForTimeout(300); await p.tap('.project button:has-text("alpha")'); await p.tap('#list .row:has-text("ママレードの話")'); await p.waitForSelector('.pane .say'); await p.screenshot({ path: path.join(out, 'phone-asleep.png') })
