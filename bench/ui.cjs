@@ -37,7 +37,7 @@ put(store(`conversations/${app}1.db`), ['db']); put(store(`conversations/${app}2
 put(store(`brain/${app}1/.system_generated/logs/transcript_full.jsonl`), [{ type: 'USER_INPUT', content: '<USER_REQUEST>x</USER_REQUEST>' }, { type: 'PLANNER_RESPONSE', content: 'アプリの返事' }]); put(store(`brain/${app}1/scratch/big.txt`), ['big'])
 db(store('conversation_summaries.db'), 'create table conversation_summaries(conversation_id, title, preview, workspace_uris, parent_conversation_id, agent_name, app_data_dir, last_modified_time)', 'conversation_summaries', [
   [`${app}1`, 'アプリの会話', '', JSON.stringify(['file:///' + roots[1].replace(/\\/g, '/').replace(':', '%3A')]), '', '', 'antigravity', '2026-02-20 08:34:56.3+00:00'], [`${app}2`, '', '昔の形の会話', JSON.stringify(['file:///' + roots[1].replace(/\\/g, '/')]), '', '', 'antigravity', '2026-02-20 08:34:56.3+00:00'], [`${app}3`, '下請け', '', JSON.stringify(['file:///' + roots[1].replace(/\\/g, '/')]), '', 'self', 'antigravity', '']])
-// Stands in for agy, which would ask this made-up user to sign in: a plain prompt.
+// Stands in for agy, which would ask this made-up user to sign in. A prompt just waits.
 const bin = path.join(tmp, 'bin'); fs.mkdirSync(bin); fs.copyFileSync(path.join(process.env.SystemRoot, 'System32/cmd.exe'), path.join(bin, 'agy.exe'))
 const env = { ...process.env, USERPROFILE: home }, PATH = Object.keys(env).find(k => k.toUpperCase() === 'PATH')
 env[PATH] = bin + ';' + env[PATH]
