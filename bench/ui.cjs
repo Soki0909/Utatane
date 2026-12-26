@@ -49,7 +49,7 @@ for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || ke
   let browser
   try {
     browser = await chromium.launch({ channel: 'msedge' })
-    const errors = [], watch = p => { p.on('pageerror', e => errors.push(String(e))); p.on('console', m => m.type() === 'error' && !/409|410|423/.test(m.text()) && errors.push(m.text())) }
+    const errors = [], watch = p => { p.on('pageerror', e => errors.push(String(e))); p.on('console', m => m.type() === 'error' && !/409|410|423/.test(m.text()) && errors.push(`${m.text()} ${m.location().url}`)) }
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 760 } }), g = await ctx.newPage()
     watch(g)
     const api = (p, body) => g.evaluate(([p, b]) => fetch('/api' + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }).then(async r => [r.status, await r.text()]), [p, body])

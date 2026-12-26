@@ -219,6 +219,8 @@ async def main():
             check("a message from after that asks again and waits", await until(lambda: of(6)["ask"]) and not waits(6)[0]["failed"], waits(6))
             await keys(6, b"1\r")
             check("and goes once it is answered", await until(lambda: '"later"' in heard(late)) and heard(late).count('"later"') == 1, heard(late))
+            # While it is still at work, no other may be opened.
+            await until(lambda: not of(6)["hosted"] and of(6)["doing"] == "idle")
             await refuse(5)
             await do(do="retry", n=waits(5)[0]["n"])
             check("so does one that is tried again", await until(lambda: of(5)["ask"]) and not waits(5)[0]["failed"], waits(5))
