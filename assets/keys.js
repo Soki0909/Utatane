@@ -65,10 +65,12 @@ export default ({ $, el, icon, input }) => {
   }
   const toggle = () => { for (const h of HELD) held[h] = false; paint(); $('main').classList.toggle('typing') }
   // On touch rather than on a click: two thumbs overlap, and then the second has none.
-  let touched
-  box.onpointerdown = e => { const b = e.target.closest('button'); if (b && b.dataset.key !== 'Close') press((touched = b).dataset.key) }
-  // A click without a touch is a reader's. To close waits for it, or it would land on what is beneath.
-  box.onclick = e => { const b = e.target.closest('button'); if (b && b !== touched) press(b.dataset.key); touched = null }
+  // To close waits for the click, or that would land on what is beneath.
+  const at = f => e => { const b = e.target.closest('button'); if (b) f(b, b.dataset.key) }, touched = new Map(), touch = b => touched.set(b, performance.now())
+  box.onpointerdown = at((b, k) => { if (k !== 'Close') { touch(b); press(k) } })
+  box.onpointerup = box.onpointercancel = at((b, k) => { if (k !== 'Close') touch(b) })
+  // The clicks of touches may come late, in any order, or never. One long after any touch of its key is a reader's.
+  box.onclick = at((b, k) => { if (!(performance.now() - touched.get(b) < 700)) press(k) })
   $('keys').after(box)
   return toggle
 }

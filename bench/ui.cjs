@@ -409,6 +409,15 @@ for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || ke
       check('keys: in the shell', await h.waitForFunction(() => (document.querySelector('.xterm-rows').textContent.match(/key-42/g) ?? []).length >= 2, null, { timeout: 5000 }).then(() => true, () => false)); got.length = 0
       // By a reader, which clicks and does not touch.
       await h.evaluate(() => document.querySelector('#kbd [data-key="1!"]').click()); check('keys: a reader can press one', got.splice(0).join() === '1'); await sends('Backspace')
+      // Clicks of overlapping touches, however late and in whatever order; and none that never came is held against a reader.
+      const events = list => h.evaluate(async l => { for (const [t, k] of l) if (t === 'wait') await new Promise(r => setTimeout(r, k)); else document.querySelector(`#kbd [data-key=${JSON.stringify(k)}]`).dispatchEvent(new PointerEvent(t, { bubbles: true, pointerType: 'touch' })) }, list).then(() => got.splice(0).join('|'))
+      const down = k => ['pointerdown', k], up = k => ['pointerup', k], click = k => ['click', k], wait = n => ['wait', n], once = async (what, list, bytes) => { const r = await events(list); check(`keys: ${what}`, r === bytes, JSON.stringify(r)) }
+      await once('two thumbs that overlap send each once', [down('a'), down('l'), up('a'), up('l'), click('a'), click('l')], 'a|l')
+      await once('and so in the other order', [down('a'), down('l'), up('l'), up('a'), click('l'), click('a')], 'a|l')
+      await once('one key twice, its clicks after both', [down('a'), up('a'), down('a'), up('a'), click('a'), click('a')], 'a|a')
+      await once('a long press sends one', [down('1!'), wait(900), up('1!'), click('1!')], '1')
+      await once('a click that never came costs a reader none', [down('a'), up('a'), wait(800), click('a'), click('a')], 'a|a|a')
+      await sends('Ctrl', 'c')
       await h.evaluate(() => { [...document.querySelectorAll('.project button')].find(x => x.textContent === 'alpha').click(); [...document.querySelectorAll('#list > .row')].find(x => x.textContent.includes('ママレード')).click() }); await h.waitForSelector('.pane .bird'); await h.waitForTimeout(200)
       await want('nothing is sent to one that sleeps', ['1!', 'Enter'], ''); check('and it says so', (await h.innerText('#msg')) !== '', await h.innerText('#msg')); await h.screenshot({ path: path.join(out, 'keys-asleep.png') })
       await h.evaluate(() => { const s = [...document.querySelectorAll('#open .row')].find(x => x.textContent.includes('alpha') && x.textContent.includes('シェル')); s.click() }); await h.waitForTimeout(500)
