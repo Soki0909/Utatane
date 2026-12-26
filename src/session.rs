@@ -1141,20 +1141,20 @@ impl Session {
 
     pub fn sleep(&self) -> Res<()> {
         if self.kind == Kind::Shell {
-            return Err("a shell has no conversation to resume".into());
+            return Err("シェルは休眠できません".into());
         }
         let mut i = self.inner.lock().unwrap();
         if i.live.is_none() {
-            return Err("not running".into());
+            return Err("動いていません".into());
         }
         if i.draft > 0 {
-            return Err("there is unsent text".into());
+            return Err("書きかけの文があるので、休眠しません".into());
         }
         if i.doing == Doing::Waiting && !i.ready {
-            return Err("it is waiting for your answer".into());
+            return Err("回答待ちなので、休眠しません".into());
         }
         if i.hosted.is_some() {
-            return Err("it is working".into());
+            return Err("作業中なので、休眠しません".into());
         }
         // Codex works on in its server, with or without a screen.
         if self.kind != Kind::Codex {
@@ -1167,13 +1167,13 @@ impl Session {
                 _ => 5,
             };
             if i.doing == Doing::Waiting {
-                return Err("it is waiting for your answer".into());
+                return Err("回答待ちなので、休眠しません".into());
             }
             if i.background > 0 {
-                return Err(format!("{} background task(s) would stop", i.background));
+                return Err(format!("裏の作業が{}件あるので、休眠しません", i.background));
             }
             if quiet < need {
-                return Err("it is working".into());
+                return Err("作業中なので、休眠しません".into());
             }
         }
         i.state = State::Asleep;
