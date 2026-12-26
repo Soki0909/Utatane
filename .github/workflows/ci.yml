@@ -1,0 +1,84 @@
+# Everything that needs no real agent, no account and no conversation. The checks that
+# ask Claude, Codex and Antigravity something stay on the PC (docs/DEVELOPMENT.md).
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+defaults:
+  run:
+    shell: pwsh
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      RUSTFLAGS: -D warnings
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: cargo-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}-${{ github.sha }}
+          restore-keys: cargo-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}-
+      - run: cargo test --release --locked
+      - run: cargo build --release --locked
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: exe
+          path: target/release/utatane*.exe
+          retention-days: 3
+  check:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: page, run: node bench/ui.cjs pictures }
+          - { name: core, run: python bench/core.py }
+          - { name: mcp, run: python bench/mcp.py }
+          - { name: antigravity, run: python bench/agy_fake.py }
+          - { name: startup, run: python bench/startup.py }
+          - { name: budget, run: python bench/budget.py }
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: exe
+          path: target/release
+      - if: matrix.name != 'page'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - if: matrix.name != 'page'
+        run: pip install aiohttp==3.13.0 psutil==6.0.0
+      - if: matrix.name == 'page'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - if: matrix.name == 'page'
+        run: npm install --no-save --no-package-lock --ignore-scripts playwright-core@1.66.1
+      - run: ${{ matrix.run }}
+        env:
+          PYTHONUTF8: 1
+      - if: always() && matrix.name == 'page'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pictures
+          path: pictures
+          if-no-files-found: ignore
+          retention-days: 7
