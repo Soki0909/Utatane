@@ -151,6 +151,14 @@ async fn command(Ax(app): S, Json(c): Json<Command>) -> Response {
     done(store::run(&app, c).await)
 }
 
+/// All of a question that is too long for the state.
+async fn question(Ax(app): S, Path((id, n)): Path<(u32, u32)>) -> Response {
+    match app.session(id).and_then(|s| s.question(n)) {
+        Some(t) => t.to_string().into_response(),
+        None => err(StatusCode::CONFLICT, "この確認はもう終わっています"),
+    }
+}
+
 /// Sends the whole state at once and after every change, so a page never polls.
 async fn live(Ax(app): S, up: WebSocketUpgrade) -> Response {
     up.read_buffer_size(1024).write_buffer_size(1024).max_message_size(1024).on_upgrade(move |mut w| async move {
@@ -550,6 +558,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/push/test", post(push_test))
         .route("/api/s", get(list).post(create))
         .route("/api/s/{id}/{what}", post(act))
+        .route("/api/s/{id}/ask/{n}", get(question))
         .route("/ws/{id}", get(attach))
         .route("/mcp/{name}", post(mcp_post))
         .route("/event", post(event))
