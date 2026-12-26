@@ -263,6 +263,38 @@ for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || ke
     check('launch options are kept', JSON.parse(fs.readFileSync(path.join(tmp, 'data/settings.json'))).args.claude.join() === '--model,opus' && JSON.parse(fs.readFileSync(path.join(tmp, 'data/settings.json'))).consent === false)
     await g.click('#panel nav [aria-label="予約"]'); check('a shell takes no messages', await g.locator('#panel form').count() === 0)
     await g.click('#panel nav [aria-label="閉じる"]')
+    // To sleep in one press, wide and on a phone; and not while something would be lost.
+    {
+    const nap = '[aria-label="休眠"]', id = JSON.parse((await api('/s', { kind: 'agy', cwd: roots[0] }))[1]).id, is = async () => (await g.evaluate(() => fetch('/api/s').then(r => r.json()))).find(s => s.id === id)
+    const until = (k, v) => g.waitForFunction(([id, k, v]) => fetch('/api/s').then(r => r.json()).then(a => a.find(s => s.id === id)[k] === v), [id, k, v], { timeout: 9000, polling: 200 })
+    const type = t => g.evaluate(([id, t]) => new Promise(r => { const ws = new WebSocket(`ws://${location.host}/ws/${id}`); ws.onopen = () => { ws.send(new TextEncoder().encode(t)); setTimeout(() => { ws.close(); r() }, 300) } }), [id, t])
+    const tell = async (e, doing) => { await type(`node -e "fetch(process.env.UTATANE_URL+'/event',{method:'POST',headers:{'content-type':'application/json','x-utatane-session':process.env.UTATANE_SESSION,authorization:'Bearer '+process.env.UTATANE_KEY},body:JSON.stringify({hookEventName:'${e}'})})"\r`); await until('doing', doing) }
+    const see = p => p.evaluate(id => { location.hash = id }, id).then(() => p.reload()).then(() => p.waitForSelector('.pane.on .xterm-rows'))
+    const wakes = async () => { await g.waitForTimeout(1000); await api(`/s/${id}/wake`, {}); await until('state', 'live'); await g.waitForTimeout(800); await tell('Stop', 'idle') }
+    const refused = async why => { await g.click(`.pane.on ${nap}`); await g.waitForFunction(w => document.querySelector('#msg').textContent.includes(w), why, { timeout: 3000 }).catch(() => {}); return (await is()).state === 'live' && (await g.innerText('#msg')).includes(why) }
+    await see(g); await tell('UserPromptSubmit', 'working')
+    check('each title has its own button to sleep, and a shell none', await g.locator('.pane').count() === 2 && await g.locator(`.pane.on > header ${nap}:visible`).count() === 1 && await g.locator(`${nap}:visible`).count() === 1)
+    check('one at work stays awake and says why', await refused('作業中'), await g.innerText('#msg')); await tell('Stop', 'idle'); await type('x')
+    check('and so does one with text not sent', await refused('書きかけの文がある'), await g.innerText('#msg')); await g.screenshot({ path: path.join(out, 'nap-split.png') }); await type('\x7f')
+    // From the other pane the first press both goes there and does it.
+    await g.locator('.pane:not(.on) .term').click(); await g.click(`.pane:not(.on) ${nap}`)
+    const slept = await g.waitForSelector('.pane.on .bird', { timeout: 5000 }).then(() => true, () => false)
+    check('one press puts it to sleep, from another pane too', slept && (await is()).state === 'asleep' && await g.locator(`${nap}:visible`).count() === 0 && await g.innerText('#msg') === '', await g.innerText('#msg'))
+    await wakes(); await g.click('.pane:not(.on) [aria-label="この区画を外す"]'); await g.waitForSelector(`#bar ${nap}:visible`)
+    check('alone, the button is beside the title above', await g.locator(`${nap}:visible`).count() === 1); await g.screenshot({ path: path.join(out, 'nap.png') })
+    await g.click('#more'); check('the menu does not repeat it', await g.locator('dialog button:has-text("名前を変える")').count() === 1 && await g.locator('dialog button:has-text("休眠")').count() === 0); await g.keyboard.press('Escape')
+    for (const width of [360, 390]) {
+      const c = await browser.newContext({ viewport: { width, height: 740 }, hasTouch: true, isMobile: true, storageState: await ctx.storageState() }), h = await c.newPage(); watch(h)
+      await h.goto(g.url()); await see(h); await h.waitForTimeout(400)
+      const title = await h.locator('#title').boundingBox(), fits = await h.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('#bar button')].every(b => !b.offsetParent || b.offsetWidth >= 44 && b.offsetHeight >= 44))
+      check(`on a phone ${width} wide the title keeps its room`, fits && title.width >= width - 260, `${title.width}`); await h.screenshot({ path: path.join(out, `nap-${width}.png`) })
+      const at = await h.locator('#last').boundingBox(); await h.tap(`#bar ${nap}`)
+      const slept = await h.waitForSelector('.pane.on .bird', { timeout: 5000 }).then(() => true, () => false), then = await h.locator('#last').boundingBox()
+      check('and one tap puts it to sleep, moving no other button', slept && (await is()).state === 'asleep' && at.x === then.x, await h.innerText('#msg')); await h.screenshot({ path: path.join(out, `nap-${width}-asleep.png`) })
+      await c.close(); await wakes()
+    }
+    await api(`/s/${id}/close`, {}); await g.waitForFunction(() => document.querySelectorAll('#open .row').length === 2, null, { timeout: 5000 }).catch(() => {})
+    await g.click('#open .row >> nth=0'); await g.click('#right'); await g.locator('dialog .items button').first().click(); await g.waitForTimeout(800); await unfold() }
     // An asleep one, for its page has no terminal to start.
     await g.evaluate(b => fetch('/api/do', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }), { do: 'import', closed: [], quota: {}, sessions: [{ kind: 'claude', id: uid(1), cwd: roots[0], title: 'ママレードの話', at: 1 }] })
     let woken = 0; await g.route('**/wake', r => { woken++; return r.fulfill({ status: 204 }) })

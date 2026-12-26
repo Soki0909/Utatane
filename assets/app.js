@@ -75,7 +75,9 @@ class Pane {
   constructor(id) {
     this.id = id
     this.body = el('div', { cls: 'term' })
-    this.head = el('header')
+    // Kept from one state to the next, so that a press is not lost between them.
+    this.nap = ib('doze', '休眠', () => nap(id))
+    this.head = el('header', {}, el('i'), el('span', { cls: 'cut' }), this.nap, ib('x', 'この区画を外す', () => unsplit(id)))
     this.el = el('section', { cls: 'pane' }, this.head, this.body)
     this.el.addEventListener('pointerdown', () => { if (focus !== id) { focus = id; save(); draw() } }, true)
     this.body.addEventListener('paste', e => { const f = pictures(e.clipboardData?.files); if (f.length) { e.preventDefault(); e.stopPropagation(); hand(id, f) } }, true)
@@ -88,8 +90,8 @@ class Pane {
   update() {
     const s = by(this.id)
     this.el.classList.toggle('on', this.id === focus)
-    this.head.replaceChildren(dot(s), el('span', { cls: 'cut', textContent: `${project(s.project)?.name ?? ''} · ${label(s)}` }),
-      ib('x', 'この区画を外す', () => unsplit(this.id)))
+    const [mark, title] = this.head.children
+    mark.replaceWith(dot(s)); title.textContent = `${project(s.project)?.name ?? ''} · ${label(s)}`; this.nap.hidden = !naps(s)
     if (s.state === 'live') { if (!this.term) this.start() } else {
       this.stop()
       if (this.note !== s.state) {
@@ -211,6 +213,9 @@ const open = run(async (id, wake) => {
   if (wake && by(id)?.state !== 'live') { say('再開しています…', 0); await boot(`/s/${id}/wake`, {}, () => say('')) }
   if (!phone.matches) panes.get(id)?.term?.focus()
 })
+// One press, for nothing is lost by it: the core refuses while there is something to lose.
+const naps = s => s?.state === 'live' && s.kind !== 'shell'
+const nap = run(async id => { await api(`/s/${id}/sleep`, {}); say('') })
 function split(d, id) {
   const at = focus
   if (leaves(layout).includes(id)) layout = swap(layout, id, null)
@@ -393,6 +398,7 @@ function bar() {
   d.id = 'doing'; $('doing').replaceWith(d)
   for (const b of ['more', 'right', 'below']) $(b).disabled = !s
   $('last').disabled = !s?.conversation
+  $('nap').hidden = !one || !naps(s)
   const late = due(s), b = $('queued')
   b.hidden = !late
   if (late) { b.title = b.ariaLabel = late.title; b.className = late.bad ? 'bad' : ''; b.replaceChildren(icon('clock'), [late.when, late.n > 1 && `×${late.n}`].filter(Boolean).join(' ')) }
@@ -472,7 +478,7 @@ function projectMenu(p) {
 }
 function sessionMenu(s) {
   menu(label(s), [['name', '名前を変える', () => text('セッションの名前（空なら自動の題名）', label(s), name => command({ do: 'rename_session', id: s.id, name }))],
-    s.state !== 'live' ? ['play', '再開', () => open(s.id, true)] : s.kind !== 'shell' && ['doze', '休眠', () => api(`/s/${s.id}/sleep`, {})],
+    s.state !== 'live' ? ['play', '再開', () => open(s.id, true)] : naps(s) && !panes.has(s.id) && ['doze', '休眠', () => nap(s.id)],
     s.conversation && ['archive', 'アーカイブ', () => {
       const go = () => api(`/s/${s.id}/archive`, {}), n = S.queue.filter(q => q.session === s.id).length
       if (s.state !== 'live' && !n) return go()
@@ -561,6 +567,7 @@ $('menu').onclick = () => { document.body.classList.toggle('open'); measure(); r
 $('main').addEventListener('pointerdown', e => { if (!e.target.closest('#menu')) document.body.classList.remove('open') })
 $('queued').onclick = run(async () => (await opened()).go('予約'))
 $('last').onclick = run(e => copy(answer(by(focus)), e.currentTarget))
+$('nap').onclick = () => nap(focus)
 $('right').onclick = () => beside('h')
 $('below').onclick = () => beside('v')
 $('add').onclick = () => pick()
