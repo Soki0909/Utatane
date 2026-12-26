@@ -445,7 +445,7 @@ mod tests {
     fn the_users_model_by_its_full_name() {
         let all = ["neon-high", "neon-low", "neon-xhigh", "opus-5-low", "opus-5-high"];
         let m = |now: &str, want: &str, e| model(now, &all, want, e);
-        assert_eq!(m("neon-low", "neon", None).as_deref(), Some("neon-low"));
+        assert_eq!(m("neon-low", "neon", None).as_deref(), Some("wrong"));
         assert_eq!(m("opus-5-low", "neon", None).as_deref(), Some("neon-high"));
         assert_eq!(m("neon-low", "opus-5", Some("low")).as_deref(), Some("opus-5-low"));
         assert_eq!(m("neon-low", "neon-xhigh", None).as_deref(), Some("neon-xhigh"));
