@@ -1,8 +1,9 @@
 //! Messages of ours to agy, over `agy acp`: one of the ways Google documents for a
 //! program to go on with a conversation. Nothing is typed into agy's own screen, which
-//! is closed first and opened again afterwards. One process per message.
+//! is closed first and opened again afterwards. One process per message, and for those
+//! sent while it works.
 use crate::queue::Queued;
-use crate::session::{self, Doing, Job, Kind, Say, Session};
+use crate::session::{self, Doing, Job, Kind, Say, Session, Took};
 use crate::store::App;
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -11,6 +12,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 use tokio::sync::{mpsc::UnboundedReceiver, oneshot};
 
+/// The id of the first message to a process. Later ones count on from it.
 const PROMPT: u64 = 9;
 
 /// Whether an agy other than `but` is in the middle of something. One that starts then
@@ -21,6 +23,9 @@ pub fn at_work(app: &App, but: Option<u32>) -> bool {
 
 /// `false`: not now, try again later.
 pub async fn send(app: &Arc<App>, s: &Arc<Session>, q: &Queued) -> Result<bool, String> {
+    if q.may_cut_in() && s.is_hosted() {
+        return more(app, s, q).await;
+    }
     let Ok(one) = app.asking_agy.try_lock() else { return Ok(false) };
     if at_work(app, Some(s.id)) {
         return Ok(false);
@@ -61,6 +66,27 @@ pub async fn send(app: &Arc<App>, s: &Arc<Session>, q: &Queued) -> Result<bool, 
     r.map(|_| true)
 }
 
+/// To an agy that works on a message of ours. ACP does not say what a second one does;
+/// agy 1.6.4 reads it at its next step and goes on, and answers the first at once.
+async fn more(app: &App, s: &Session, q: &Queued) -> Result<bool, String> {
+    if s.info().doing != Doing::Working {
+        return Ok(false);
+    }
+    if !crate::queue::begin(app, q.n) {
+        return Ok(true);
+    }
+    let Some(took) = s.tell_more(&q.text) else { return Ok(false) };
+    match took.await {
+        Ok(Took::Yes) => Ok(true),
+        Ok(Took::Later) => Ok(false),
+        Ok(Took::Never) => {
+            crate::queue::no_hurry(app, q.n);
+            Ok(false)
+        }
+        Err(_) => Err("届いたか確かめられません。会話を確かめてください".into()),
+    }
+}
+
 /// The screen again, for whoever had it open or is looking.
 async fn rejoin(app: &Arc<App>, s: &Arc<Session>, open: bool) {
     let _one = app.asking_agy.lock().await;
@@ -92,6 +118,9 @@ struct Turn {
     id: String,
     /// Told once it is seen to have started, or why it did not.
     began: Option<oneshot::Sender<Result<(), String>>>,
+    /// Messages not answered yet, with who sent one that came during the work.
+    open: Vec<(u64, Option<oneshot::Sender<Took>>)>,
+    last: u64,
     questions: Vec<Question>,
     /// What it said since its last tool, and which message that belongs to.
     said: String,
@@ -119,8 +148,7 @@ async fn begin(app: &Arc<App>, s: &Arc<Session>, q: &Queued, open: bool) -> Resu
     t.show(&format!("\x1b[2mUtatane から送信（Esc で止める）\x1b[0m\n\n\x1b[1m> {}\x1b[0m\n\n", plain(&q.text)));
     let (tell, began) = oneshot::channel();
     t.began = Some(tell);
-    let prompt = json!({"sessionId": t.id, "prompt": [{"type": "text", "text": q.text}]});
-    t.tell(json!({"id": PROMPT, "method": "session/prompt", "params": prompt})).await;
+    t.prompt(PROMPT, &q.text, None).await;
     let (app, s) = (app.clone(), s.clone());
     tokio::spawn(async move {
         let failed = t.work().await;
@@ -197,7 +225,7 @@ impl Turn {
         let (say, heard) = tokio::sync::mpsc::unbounded_channel();
         s.host(job, say)?;
         let (to, from) = (child.stdin.take(), BufReader::new(child.stdout.take().unwrap()).lines());
-        Ok(Self { s: s.clone(), child, to, from, heard, id: String::new(), began: None, questions: vec![], said: String::new(), message: Value::Null })
+        Ok(Self { s: s.clone(), child, to, from, heard, id: String::new(), began: None, open: vec![], last: PROMPT, questions: vec![], said: String::new(), message: Value::Null })
     }
 
     async fn tell(&mut self, mut m: Value) {
@@ -207,6 +235,13 @@ impl Turn {
             let _ = to.write_all(format!("{m}\n").as_bytes()).await;
             let _ = to.flush().await;
         }
+    }
+
+    async fn prompt(&mut self, id: u64, text: &str, took: Option<oneshot::Sender<Took>>) {
+        self.last = id;
+        self.open.push((id, took));
+        let prompt = json!({"sessionId": self.id, "prompt": [{"type": "text", "text": text}]});
+        self.tell(json!({"id": id, "method": "session/prompt", "params": prompt})).await;
     }
 
     async fn next(&mut self) -> Option<Value> {
@@ -347,7 +382,23 @@ impl Turn {
                         return (!over && stop.is_none()).then(|| "Antigravity が途中で終わりました".into());
                     };
                     let Ok(m) = serde_json::from_str::<Value>(&l) else { continue };
-                    if m["method"].is_null() && m["id"] == PROMPT {
+                    let answered = m["id"].as_u64().filter(|_| m["method"].is_null());
+                    if let Some(n) = answered.and_then(|id| self.open.iter().position(|o| o.0 == id)) {
+                        let took = self.open.remove(n).1;
+                        // Stopped, so whether it still read the message is anyone's guess.
+                        let stopped = stop.is_some() || m["result"]["stopReason"] == "cancelled";
+                        let refused = took.is_some() && !m["error"].is_null();
+                        if let Some(t) = took.filter(|_| !stopped) {
+                            let _ = t.send(if refused { Took::Never } else { Took::Yes });
+                        }
+                        if !self.open.is_empty() {
+                            // The one before it is answered: it was taken up, or its turn has come.
+                            let waits = self.open.iter_mut().find_map(|o| o.1.take());
+                            if let Some(t) = waits.filter(|_| !stopped) {
+                                let _ = t.send(Took::Yes);
+                            }
+                            continue;
+                        }
                         if !m["error"].is_null() && stop.is_none() {
                             let e = why(&m["error"]);
                             if self.began.is_some() {
@@ -381,6 +432,15 @@ impl Turn {
                             self.answer(q, Some(allow)).await;
                             self.ask();
                         }
+                    }
+                    Say::More(text, took) => {
+                        // With two under way their answers could not be told apart.
+                        if over || stop.is_some() || !self.questions.is_empty() || self.began.is_some() || self.open.len() != 1 {
+                            let _ = took.send(Took::Later);
+                            continue;
+                        }
+                        self.show(&format!("\n\x1b[1m> {}\x1b[0m\n\n", plain(&text)));
+                        self.prompt(self.last + 1, &text, Some(took)).await;
                     }
                     Say::Stop if over || stop.is_some() => return None,
                     Say::Stop => {

@@ -268,19 +268,27 @@ fn read(kind: Kind, l: &Value) -> Vec<Item> {
     };
     match kind {
         Kind::Claude if l["isSidechain"] != true && l["isMeta"] != true => {
-            let c = &l["message"]["content"];
+            // What came while it worked is kept in another form.
+            let more = &l["attachment"];
+            let taken = more["type"] == "queued_command" && more["origin"]["kind"] == "human";
+            let c = if taken { &more["prompt"] } else { &l["message"]["content"] };
             let who = match l["type"].as_str() {
+                Some("attachment") if taken => "you",
                 Some("user") => "you",
                 Some("assistant") => "it",
                 _ => return v,
             };
-            if let Some(t) = c.as_str().filter(|t| !t.starts_with('<')) {
-                say(who, t);
+            if let Some(t) = c.as_str().map(unwrapped).filter(|t| !t.starts_with('<')) {
+                say(who, &t);
             }
             for b in c.as_array().into_iter().flatten() {
                 match b["type"].as_str() {
                     Some("text") => match b["text"].as_str() {
-                        Some(t) if who == "it" || !t.starts_with('<') => say(who, t),
+                        Some(t) if who == "it" => say(who, t),
+                        Some(t) => match unwrapped(t) {
+                            t if t.starts_with('<') => {}
+                            t => say(who, &t),
+                        },
                         _ => {}
                     },
                     Some("tool_use") => say("tool", &tool(b["name"].as_str(), &b["input"])),
@@ -327,6 +335,12 @@ fn read(kind: Kind, l: &Value) -> Vec<Item> {
         _ => {}
     }
     v
+}
+
+/// Without the marks Claude puts around a long paste, as every long message of ours is.
+fn unwrapped(t: &str) -> String {
+    let mark = |l: &&str| l.starts_with("<pasted_content id=") || l.starts_with("</pasted_content id=");
+    if t.contains("<pasted_content id=") { t.lines().filter(|l| !mark(l)).collect::<Vec<_>>().join("\n") } else { t.into() }
 }
 
 fn tool(name: Option<&str>, input: &Value) -> String {
@@ -718,6 +732,18 @@ fn said(kind: Kind, f: &Path, words: &str, look: &Look) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // As Claude Code 2.1.352 writes them.
+    #[test]
+    fn what_was_sent_at_work_and_long_pastes_are_shown() {
+        let of = |l: Value| read(Kind::Claude, &l).into_iter().map(|i| format!("{} {}", i.who, i.text)).collect::<Vec<_>>();
+        let queued = |kind: &str| serde_json::json!({"type": "attachment", "attachment": {"type": "queued_command", "prompt": "急ぎ", "commandMode": "prompt", "origin": {"kind": kind}}});
+        assert_eq!(of(queued("human")), ["you 急ぎ"]);
+        assert!(of(queued("task-notification")).is_empty());
+        let long = "<pasted_content id=\"5f\">\n一\n二\n</pasted_content id=\"5f\">";
+        assert_eq!(of(serde_json::json!({"type": "user", "message": {"content": long}})), ["you 一\n二"]);
+        assert!(of(serde_json::json!({"type": "user", "message": {"content": "<command-name>x</command-name>"}})).is_empty());
+    }
 
     #[test]
     fn pages_backwards_without_losing_or_repeating() {

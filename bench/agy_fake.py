@@ -43,7 +43,8 @@ def stop(idle):
     r = urllib.request.Request(e["UTATANE_URL"] + "/event", json.dumps({"hookEventName": "Stop", "conversationId": sid, "fullyIdle": idle}).encode(), {"content-type": "application/json", "x-utatane-session": e["UTATANE_SESSION"], "authorization": "Bearer " + e["UTATANE_KEY"]})
     urllib.request.urlopen(r).read()
 def ask(i, options=("allow_once", "reject_once")): send({"id": i, "method": "session/request_permission", "params": {"sessionId": sid, "toolCall": {"title": "short", "rawInput": {"CommandLine": "do " + i}}, "options": [{"optionId": k, "name": k, "kind": k} for k in options]}})
-answers = []
+answers = []; turn = None
+def end(i): send({"id": i, "result": {"stopReason": "end_turn"}})
 for l in sys.stdin:
     m = json.loads(l); k = m.get("method"); i = m.get("id")
     note(l.strip())
@@ -52,7 +53,12 @@ for l in sys.stdin:
         sid = m["params"].get("sessionId", "new"); send({"id": i, "result": {}})
     elif k == "session/cancel": say("cancelled"); time.sleep(1); send({"id": turn, "result": {"stopReason": "cancelled"}})
     elif k == "session/prompt":
-        turn = i; t = m["params"]["prompt"][0]["text"]
+        t = m["params"]["prompt"][0]["text"]
+        # As agy 1.6.4: a second one goes into the work under way, and the first is answered.
+        if t.startswith("more") and turn: say("read " + t); end(turn); turn = i; continue
+        if t == "nope": send({"id": i, "error": {"code": -32600, "message": "busy"}}); continue
+        if t == "enough" and turn: end(turn); time.sleep(.5); say("bye"); stop(True); end(i); turn = None; continue
+        turn = i
         if t == "refuse": send({"id": i, "error": {"code": -32603, "message": "no quota"}})
         elif t == "die": say("half"); time.sleep(1); os._exit(1)
         elif t == "ask": ask("one"); ask("two")
@@ -63,7 +69,7 @@ for l in sys.stdin:
             say("started it"); stop(False); send({"id": i, "result": {"stopReason": "end_turn"}})
             def later(): time.sleep(5); say("it is built"); stop(True)
             threading.Thread(target=later, daemon=True).start()
-        else: say("done " + t); stop(True); send({"id": i, "result": {"stopReason": "end_turn"}})
+        else: say("done " + t); stop(True); end(i); turn = None
     elif k is None:
         answers.append(m["result"]["outcome"])
         if len(answers) == 2 or i == "odd": say("answers " + json.dumps(answers)); time.sleep(1); send({"id": turn, "result": {"stopReason": "end_turn"}})
@@ -151,6 +157,28 @@ async def main():
             check("and holds other agys back", of(4)["state"] == "asleep" and waits(4))
             check("until it is over", await rests() and await until(lambda: of(4)["hosted"] or not waits(4)))
             await until(lambda: of(4)["state"] == "asleep" and not waits(4))
+            soon = lambda t: do(do="queue", id=2, text=t, now=True)
+            await say("long")
+            await until(lambda: of()["hosted"] and not waits())
+            await say("after")
+            await soon("more")
+            check("one sent now is read at work, past one that waits", await until(lambda: [q["text"] for q in waits()] == ["after"]) and '"more"' in heard() and of()["hosted"] and '"after"' not in heard(), waits())
+            await soon("nope")
+            check("one it refuses waits for the end instead", await until(lambda: any(q["text"] == "nope" and not q["now"] and not q["failed"] for q in waits())) and of()["hosted"], waits())
+            for q in waits():
+                await do(do="unqueue", n=q["n"])
+            await soon("enough")
+            check("the work ends with the last of them", await rests() and not waits() and heard().count('"more"') == 1, waits())
+            await say("ask")
+            await until(lambda: of()["ask"])
+            await soon("held")
+            await asyncio.sleep(3)
+            check("nothing is sent while it asks", len(waits()) == 1 and '"held"' not in heard(), waits())
+            for _ in range(2):
+                await until(lambda: of()["ask"])
+                await do(do="answer", id=2, ask=of()["ask"]["n"], allow=False)
+                await asyncio.sleep(0.5)
+            check("but after that", await until(lambda: '"held"' in heard()) and await rests() and heard().count('"held"') == 1)
             await say("long")
             await until(lambda: of()["hosted"] and not waits())
             await say("next")

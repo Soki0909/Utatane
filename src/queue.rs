@@ -1,6 +1,7 @@
-//! Messages waiting to be sent to an agent: at once, at a time, or once a limit
-//! lifts. Each goes only to an agent that is at rest, and counts as sent only when the
-//! agent is seen to start on it. agy takes them in its own way, in `agy.rs`.
+//! Messages waiting to be sent to an agent: once it is at rest, now, at a time, or once
+//! a limit lifts. Each counts as sent only when the agent is seen to take it. One to be
+//! sent now is also handed to an agent at work, which reads it between two steps and is
+//! not stopped. How differs: Claude here, Codex in `codex.rs`, agy in `agy.rs`.
 use crate::quota;
 use crate::session::{Doing, Kind, Session, State};
 use crate::store::{self, App};
@@ -16,18 +17,28 @@ pub struct Queued {
     /// Not before this, in seconds since 1970.
     #[serde(default)]
     pub at: Option<u64>,
+    /// Without waiting for the end of the work, where the CLI can take it.
+    #[serde(default)]
+    pub now: bool,
     /// Which session sent it, if the user did not.
     #[serde(default)]
     pub by: Option<String>,
     /// Why it was given up. It stays until the user decides.
     #[serde(default)]
     pub failed: Option<String>,
-    /// Being typed, so too late to take back.
-    #[serde(skip)]
+    /// Handed over but not yet seen to be taken, so too late to take back.
+    #[serde(skip_deserializing)]
     pub sending: bool,
 }
 
-pub fn add(app: &App, session: u32, text: &str, at: Option<u64>, by: Option<String>) -> Result<u32, String> {
+impl Queued {
+    /// May go to an agent at work. Claude holds commands until the end of a turn.
+    pub fn may_cut_in(&self) -> bool {
+        self.now && !self.text.starts_with(['/', '!'])
+    }
+}
+
+pub fn add(app: &App, session: u32, text: &str, at: Option<u64>, now: bool, by: Option<String>) -> Result<u32, String> {
     let s = app.session(session).ok_or("セッションが見つかりません")?;
     if s.kind == Kind::Shell {
         return Err("シェルには送れません".into());
@@ -45,7 +56,7 @@ pub fn add(app: &App, session: u32, text: &str, at: Option<u64>, by: Option<Stri
         return Err("待っている文が多すぎます".into());
     }
     forget_refusal(&q, &s);
-    q.push(Queued { n, session, text: text.into(), at, by, failed: None, sending: false });
+    q.push(Queued { n, session, text: text.into(), at, now: now && at.is_none(), by, failed: None, sending: false });
     drop(q);
     app.home.touch();
     Ok(n)
@@ -70,6 +81,29 @@ pub fn retry(app: &App, n: u32) {
     app.home.touch();
 }
 
+/// The user would rather not wait for the time, or for the end of the work.
+pub fn hurry(app: &App, n: u32) -> Result<(), String> {
+    let mut all = app.queue.lock().unwrap();
+    let q = all.iter_mut().find(|q| q.n == n && !q.sending).ok_or("もう送信されています")?;
+    (q.now, q.at) = (true, None);
+    Ok(())
+}
+
+/// The CLI cannot take it at work after all, so it waits for the end like any other.
+pub fn no_hurry(app: &App, n: u32) {
+    if let Some(q) = app.queue.lock().unwrap().iter_mut().find(|q| q.n == n) {
+        q.now = false;
+    }
+    app.home.touch();
+}
+
+/// Marks it as on its way. `false`: the user has taken it back.
+pub fn begin(app: &App, n: u32) -> bool {
+    let there = app.queue.lock().unwrap().iter_mut().find(|q| q.n == n).map(|q| q.sending = true).is_some();
+    app.home.touch();
+    there
+}
+
 /// For the user, who goes on to edit it: what was sent must not come back as a draft.
 pub fn take_back(app: &App, n: u32) -> Result<(), String> {
     let mut all = app.queue.lock().unwrap();
@@ -83,9 +117,78 @@ pub fn remove(app: &App, n: u32) {
     app.home.touch();
 }
 
+/// Settles what became of a message: gone, waiting on, or given up.
+async fn over(app: &Arc<App>, s: &Session, n: u32, r: Result<bool, String>) {
+    if let Some(q) = app.queue.lock().unwrap().iter_mut().find(|x| x.n == n) {
+        q.sending = false;
+        q.failed = r.as_ref().err().cloned();
+    }
+    match r {
+        Ok(true) => remove(app, n),
+        Ok(false) => {}
+        Err(e) => {
+            crate::log(&format!("queue: {e}"));
+            app.home.touch();
+            store::announce(app, s.id, "送れませんでした", &e).await;
+        }
+    }
+}
+
+/// Claude is between two steps: the tools have run, and it goes on only once we return.
+/// So no question of theirs can come up while we type, and it reads the message at once.
+pub async fn at_pause(app: &Arc<App>, s: &Arc<Session>) {
+    let next = app.queue.lock().unwrap().iter().find(|q| q.session == s.id && q.may_cut_in() && q.failed.is_none() && !q.sending).cloned();
+    let Some(q) = next.filter(|_| quota::blocked_until(app, s.kind).is_none()) else { return };
+    if !app.sending.lock().unwrap().insert(s.id) {
+        return;
+    }
+    // On its own, for Claude may stop waiting for us.
+    let (app, s) = (app.clone(), s.clone());
+    let done = tokio::spawn(async move {
+        let r = cut_in(&app, &s, &q).await;
+        over(&app, &s, q.n, r).await;
+        app.sending.lock().unwrap().remove(&s.id);
+    });
+    let _ = done.await;
+}
+
+async fn cut_in(app: &App, s: &Session, q: &Queued) -> Result<bool, String> {
+    if !s.can_cut_in() || !begin(app, q.n) {
+        return Ok(false);
+    }
+    let heard = s.prompts();
+    if !s.put_at_work(pasted(&q.text))? {
+        return Ok(false);
+    }
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    // Enter would answer a question that came up meanwhile.
+    if !s.put_at_work(b"\r".to_vec())? {
+        s.left_unsent(&q.text);
+        return Err("送る途中で別の操作か確認がありました。入力欄に文が残っていれば、消してからもう一度送ってください".into());
+    }
+    // The hook gives us 5 seconds in all.
+    for _ in 0..60 {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        if s.prompts() != heard {
+            return Ok(true);
+        }
+    }
+    // Typed again it might arrive twice.
+    s.left_unsent(&q.text);
+    Err("届いたか確かめられません。端末を確かめてください".into())
+}
+
+/// Another is to go now, or this one after all, since the user said so.
+fn overtaken(app: &App, q: &Queued) -> bool {
+    !q.now && app.queue.lock().unwrap().iter().any(|x| x.session == q.session && x.now && x.failed.is_none())
+}
+
+fn pasted(text: &str) -> Vec<u8> {
+    format!("\x1b[200~{}\x1b[201~", text.replace('\x1b', "")).into_bytes()
+}
+
 /// Tries the first message of every session. One session never waits for another.
 pub async fn work(app: Arc<App>) {
-    let busy: Arc<std::sync::Mutex<std::collections::HashSet<u32>>> = Default::default();
     loop {
         tokio::time::sleep(Duration::from_secs(1)).await;
         let all: Vec<_> = app.sessions.lock().unwrap().values().cloned().collect();
@@ -93,8 +196,10 @@ pub async fn work(app: Arc<App>) {
         let now = quota::now();
         let mut first: Vec<Queued> = vec![];
         for q in app.queue.lock().unwrap().iter().filter(|q| q.failed.is_none() && q.at.is_none_or(|t| t <= now)) {
-            if !first.iter().any(|f| f.session == q.session) {
-                first.push(q.clone());
+            match first.iter_mut().find(|f| f.session == q.session) {
+                Some(f) if q.now && !f.now => *f = q.clone(),
+                Some(_) => {}
+                None => first.push(q.clone()),
             }
         }
         for q in first {
@@ -102,28 +207,14 @@ pub async fn work(app: Arc<App>) {
                 remove(&app, q.n);
                 continue;
             };
-            if quota::blocked_until(&app, s.kind).is_some() || !busy.lock().unwrap().insert(s.id) {
+            if quota::blocked_until(&app, s.kind).is_some() || !app.sending.lock().unwrap().insert(s.id) {
                 continue;
             }
-            let (app, busy) = (app.clone(), busy.clone());
+            let app = app.clone();
             tokio::spawn(async move {
                 let r = send(&app, &s, &q).await;
-                if let Some(q) = app.queue.lock().unwrap().iter_mut().find(|x| x.n == q.n) {
-                    q.sending = false;
-                }
-                match r {
-                    Ok(true) => remove(&app, q.n),
-                    Ok(false) => {}
-                    Err(e) => {
-                        crate::log(&format!("queue: {e}"));
-                        if let Some(q) = app.queue.lock().unwrap().iter_mut().find(|x| x.n == q.n) {
-                            q.failed = Some(e.clone());
-                        }
-                        app.home.touch();
-                        store::announce(&app, s.id, "送れませんでした", &e).await;
-                    }
-                }
-                busy.lock().unwrap().remove(&s.id);
+                over(&app, &s, q.n, r).await;
+                app.sending.lock().unwrap().remove(&s.id);
             });
         }
     }
@@ -142,9 +233,13 @@ async fn send(app: &Arc<App>, s: &Arc<Session>, q: &Queued) -> Result<bool, Stri
     if s.kind == Kind::Agy {
         return crate::agy::send(app, s, q).await;
     }
+    if s.is_live() && s.info().doing == Doing::Working && q.may_cut_in() {
+        // Claude's goes at its next pause.
+        return if s.kind == Kind::Codex { crate::codex::steer(app, s, q).await } else { Ok(false) };
+    }
     // A CLI stopped by a limit may be showing a menu, where typed text would choose
     // something. Starting it again brings a clean prompt.
-    if q.at.is_some() && s.is_live() && s.sleep().is_err() {
+    if (q.at.is_some() || q.now && s.broke_off()) && s.is_live() && s.sleep().is_err() {
         return Ok(false);
     }
     if !s.is_live() {
@@ -159,9 +254,10 @@ async fn send(app: &Arc<App>, s: &Arc<Session>, q: &Queued) -> Result<bool, Stri
         tokio::task::spawn_blocking(move || me.wake(address)).await.map_err(|e| e.to_string())??;
     }
     // Quiet for a moment, and long enough since the start to be reading its input.
-    let settled = || s.settled(3);
+    let settled = || if q.now { s.settled_but_for_background(3) } else { s.settled(3) };
     for _ in 0..120 {
-        if settled() || !s.is_live() {
+        // At work it may take one sent now at any moment, so do not hold the place.
+        if settled() || !s.is_live() || s.info().doing == Doing::Working || overtaken(app, q) {
             break;
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
@@ -182,14 +278,13 @@ async fn send(app: &Arc<App>, s: &Arc<Session>, q: &Queued) -> Result<bool, Stri
     }
     let turns = s.turns();
     // The user may have cancelled it meanwhile.
-    match app.queue.lock().unwrap().iter_mut().find(|x| x.n == q.n) {
-        Some(x) => x.sending = true,
-        None => return Ok(true),
+    if !begin(app, q.n) {
+        return Ok(true);
     }
     // A CLI may drop what is typed while it is still starting, hence the second try.
     for paste in [true, false, true] {
         if paste {
-            s.put(format!("\x1b[200~{}\x1b[201~", q.text.replace('\x1b', "")).into_bytes())?;
+            s.put(pasted(&q.text))?;
             tokio::time::sleep(Duration::from_millis(400)).await;
         }
         s.put(b"\r".to_vec())?;

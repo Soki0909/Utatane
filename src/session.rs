@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::{sync_channel, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
-use tokio::sync::{mpsc::UnboundedSender, watch};
+use tokio::sync::{mpsc::UnboundedSender, oneshot, watch};
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
 use windows_sys::Win32::System::{JobObjects::*, Threading::*};
 
@@ -123,6 +123,10 @@ struct Inner {
     attended: Option<Instant>,
     /// How many turns have begun, to see that a message was taken.
     turns: u32,
+    /// Messages it said it took, at rest or at work.
+    prompts: u32,
+    /// Its last turn ended in an error or at a limit, so a menu may be open.
+    broke_off: bool,
     /// When its last answer came, or a new one began. 0 if that is not known yet.
     answered: u64,
     /// Woken, and nothing asked of it since.
@@ -139,7 +143,19 @@ struct Inner {
 pub enum Say {
     /// To the request with this id.
     Answer(serde_json::Value, bool),
+    /// Another message, for the work under way.
+    More(String, oneshot::Sender<Took>),
     Stop,
+}
+
+/// What agy did with another message. Without an answer nobody can tell.
+#[derive(PartialEq)]
+pub enum Took {
+    Yes,
+    /// Not at this moment.
+    Later,
+    /// It said no.
+    Never,
 }
 
 /// What a session's process is told about the core.
@@ -247,10 +263,15 @@ fn installed(exe: &str) -> Res<()> {
 
 /// Where agy is, for its screen and for our messages alike.
 pub fn agy() -> Res<PathBuf> {
-    let c = CommandBuilder::new("agy.exe");
+    locate("agy.exe")
+}
+
+/// The PATH we were started with comes first, which is how the tests put theirs before it.
+fn locate(exe: &str) -> Res<PathBuf> {
+    let c = CommandBuilder::new(exe);
     let paths = [std::env::var_os("PATH"), c.get_env("PATH").map(|p| p.to_os_string())];
     let all: Vec<PathBuf> = paths.iter().flatten().flat_map(|p| std::env::split_paths(p).collect::<Vec<_>>()).collect();
-    all.into_iter().map(|d| d.join("agy.exe")).find(|f| f.symlink_metadata().is_ok()).ok_or_else(|| missing("agy.exe"))
+    all.into_iter().map(|d| d.join(exe)).find(|f| f.symlink_metadata().is_ok()).ok_or_else(|| missing(exe))
 }
 
 /// A user may have only some of the three.
@@ -270,7 +291,7 @@ impl Home {
         std::fs::create_dir_all(&self.data)?;
         let hook = json!([{"hooks": [{"type": "http", "url": format!("{}/event", self.url), "timeout": 5,
             "headers": {"X-Utatane-Session": "${UTATANE_SESSION}", "Authorization": "Bearer ${UTATANE_KEY}"}, "allowedEnvVars": ["UTATANE_SESSION", "UTATANE_KEY"]}]}]);
-        let events = ["UserPromptSubmit", "PermissionRequest", "PostToolUse", "PostToolUseFailure", "Stop", "StopFailure", "Interrupt"];
+        let events = ["UserPromptSubmit", "PermissionRequest", "PostToolUse", "PostToolUseFailure", "PostToolBatch", "Stop", "StopFailure", "Interrupt"];
         let hooks: serde_json::Map<_, _> = events.iter().map(|e| (e.to_string(), hook.clone())).collect();
         // The one event that takes only a command. It tells of `/clear` and `/resume`
         // at once, rather than at the next prompt.
@@ -311,6 +332,10 @@ impl Home {
 }
 
 impl Inner {
+    fn can_cut_in(&self) -> bool {
+        self.state == State::Live && self.ready && self.doing == Doing::Working && self.ask.is_none() && self.asking.is_none() && self.draft == 0 && self.typed.elapsed().as_secs() >= 3
+    }
+
     /// The CLI takes messages, so whatever it asked before that is answered.
     fn opened(&mut self) {
         if !std::mem::replace(&mut self.ready, true) && self.ask.take().is_some() {
@@ -324,6 +349,7 @@ impl Inner {
         self.background = background;
         self.spoken |= d == Doing::Working;
         self.untouched &= d != Doing::Working;
+        self.broke_off &= d != Doing::Working;
         if d != Doing::Waiting {
             self.ask = None;
             self.asking = None;
@@ -383,6 +409,8 @@ impl Session {
                 asking: None,
                 attended: None,
                 turns: 0,
+                prompts: 0,
+                broke_off: false,
                 answered: v.answered,
                 untouched: false,
                 ready: false,
@@ -456,6 +484,14 @@ impl Session {
         self.inner.lock().unwrap().turns
     }
 
+    pub fn prompts(&self) -> u32 {
+        self.inner.lock().unwrap().prompts
+    }
+
+    pub fn broke_off(&self) -> bool {
+        self.inner.lock().unwrap().broke_off
+    }
+
     pub fn is_ready(&self) -> bool {
         self.inner.lock().unwrap().ready
     }
@@ -491,15 +527,50 @@ impl Session {
 
     /// At rest with an empty prompt, and nobody typing. `after`: seconds from its start.
     pub fn settled(&self, after: u64) -> bool {
+        self.background() == 0 && self.settled_but_for_background(after)
+    }
+
+    /// The same, but what it left running may run on.
+    pub fn settled_but_for_background(&self, after: u64) -> bool {
         let i = self.inner.lock().unwrap();
         i.state == State::Live
             && matches!(i.doing, Doing::Idle | Doing::Unknown)
             && i.ready
             && i.draft == 0
-            && i.background == 0
             && i.started.elapsed().as_secs() >= after
             && i.last_output.elapsed().as_millis() >= 1500
             && i.typed.elapsed().as_secs() >= 3
+    }
+
+    /// Whether typing now reaches its prompt although it works: no question, and nobody's text.
+    pub fn can_cut_in(&self) -> bool {
+        self.inner.lock().unwrap().can_cut_in()
+    }
+
+    /// `put`, if that is so at this very moment.
+    pub fn put_at_work(&self, d: Vec<u8>) -> Res<bool> {
+        let i = self.inner.lock().unwrap();
+        if !i.can_cut_in() {
+            return Ok(false);
+        }
+        i.live.as_ref().ok_or("not running")?.input.try_send(d).map(|_| true).map_err(|_| "terminal is not reading input".into())
+    }
+
+    /// Text of ours may still be in the box, so nothing else is to be typed there.
+    pub fn left_unsent(&self, text: &str) {
+        self.inner.lock().unwrap().draft += text.chars().count();
+    }
+
+    /// Hands a message to agy, which works on one of ours. `None`: it has no such work.
+    pub fn tell_more(&self, text: &str) -> Option<oneshot::Receiver<Took>> {
+        let i = self.inner.lock().unwrap();
+        let (tell, took) = oneshot::channel();
+        i.hosted.as_ref().filter(|_| i.doing == Doing::Working)?.send(Say::More(text.into(), tell)).ok()?;
+        Some(took)
+    }
+
+    pub fn is_hosted(&self) -> bool {
+        self.inner.lock().unwrap().hosted.is_some()
     }
 
     /// Types for the user. Unlike `write` it is no sign of somebody being there.
@@ -797,10 +868,16 @@ impl Session {
         let count = |k: &str| m[k].as_array().map_or(0, |a| a.len());
         let was = self.inner.lock().unwrap().doing;
         match m["hook_event_name"].as_str().or(m["hookEventName"].as_str()).unwrap_or("") {
-            "UserPromptSubmit" => self.does(Doing::Working, 0),
+            "UserPromptSubmit" => {
+                self.inner.lock().unwrap().prompts += 1;
+                self.does(Doing::Working, 0)
+            }
             "Interrupt" => self.does(Doing::Idle, 0),
             // A limit reached, or the service failing.
-            "StopFailure" => self.done(0, m["last_assistant_message"].as_str().unwrap_or("エラーで止まりました").into()),
+            "StopFailure" => {
+                self.done(0, m["last_assistant_message"].as_str().unwrap_or("エラーで止まりました").into());
+                self.inner.lock().unwrap().broke_off = true;
+            }
             // Another tool may end while the question stands.
             "PostToolUse" | "PostToolUseFailure" => {
                 let same = self.inner.lock().unwrap().asking.as_ref().is_some_and(|a| a.1 == wanted(m));
@@ -843,8 +920,7 @@ impl Session {
                 c
             }
             Kind::Claude => {
-                installed("claude.exe")?;
-                let mut c = CommandBuilder::new("claude.exe");
+                let mut c = CommandBuilder::new(locate("claude.exe")?);
                 // `--resume` refuses an id with no transcript yet.
                 let id = native.ok_or("no id")?;
                 c.args([if crate::talk::find(Kind::Claude, id).is_some() { "--resume" } else { "--session-id" }, id]);
@@ -980,6 +1056,7 @@ impl Session {
         i.doing = Doing::Unknown;
         i.background = 0;
         i.draft = 0;
+        i.broke_off = false;
         i.osc = Osc::default();
         self.home.touch();
         Ok(())
