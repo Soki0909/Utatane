@@ -1,10 +1,13 @@
 # Everything that needs no real agent, no account and no conversation. The checks that
 # ask Claude, Codex and Antigravity something stay on the PC (docs/DEVELOPMENT.md).
+# How many run depends on what changed: bench/scope.py. `ci` at the end is the one to
+# require, for it is there whatever ran.
 name: ci
 on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -14,7 +17,29 @@ defaults:
   run:
     shell: pwsh
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      checks: ${{ steps.pick.outputs.checks }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      # A pull request is checked out merged, so its first parent is main. Started by
+      # hand nothing is named, which brings every check.
+      - id: pick
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then git diff --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/files"; else : > "$RUNNER_TEMP/files"; fi
+          python3 bench/scope.py ${{ github.event_name == 'push' && '--main' || '' }} < "$RUNNER_TEMP/files" | tee -a "$GITHUB_OUTPUT"
   build:
+    needs: scope
+    if: needs.scope.outputs.checks != '[]'
     runs-on: windows-latest
     timeout-minutes: 40
     env:
@@ -38,19 +63,13 @@ jobs:
           path: target/release/utatane*.exe
           retention-days: 3
   check:
-    needs: build
+    needs: [scope, build]
     runs-on: windows-latest
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: page, run: node bench/ui.cjs pictures }
-          - { name: core, run: python bench/core.py }
-          - { name: mcp, run: python bench/mcp.py }
-          - { name: antigravity, run: python bench/agy_fake.py }
-          - { name: startup, run: python bench/startup.py }
-          - { name: budget, run: python bench/budget.py }
+        include: ${{ fromJSON(needs.scope.outputs.checks) }}
     name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -60,11 +79,11 @@ jobs:
         with:
           name: exe
           path: target/release
-      - if: matrix.name != 'page'
+      - if: startsWith(matrix.run, 'python')
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
-      - if: matrix.name != 'page'
+      - if: startsWith(matrix.run, 'python')
         run: pip install aiohttp==3.13.0 psutil==6.0.0
       - if: matrix.name == 'page'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -82,3 +101,20 @@ jobs:
           path: pictures
           if-no-files-found: ignore
           retention-days: 7
+  ci:
+    needs: [scope, build, check]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - shell: bash
+        env:
+          SCOPE: ${{ needs.scope.result }}
+          CHECKS: ${{ needs.scope.outputs.checks }}
+          BUILD: ${{ needs.build.result }}
+          CHECK: ${{ needs.check.result }}
+        run: |
+          echo "scope $SCOPE, build $BUILD, checks $CHECK"
+          [ "$SCOPE" = success ] || exit 1
+          # Skipped is right only where nothing was asked for.
+          [ "$CHECKS" = '[]' ] || { [ "$BUILD" = success ] && [ "$CHECK" = success ]; }
