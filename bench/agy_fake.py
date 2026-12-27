@@ -236,8 +236,15 @@ async def main():
             check("and does not bring the question back", heard(no) == "screen\n" and of(5)["state"] == "exited", heard(no))
 
             async def refuse(i):
-                async with h.post(f"/api/s/{i}/wake", json={}) as r:
-                    assert r.status < 300, await r.text()
+                # 423 while another is still on its way out, as it should be.
+                for _ in range(40):
+                    async with h.post(f"/api/s/{i}/wake", json={}) as r:
+                        assert r.status < 300 or r.status == 423, await r.text()
+                        if r.status < 300:
+                            break
+                    await asyncio.sleep(0.5)
+                else:
+                    raise AssertionError("another agy never came to rest")
                 await until(lambda: of(i)["ask"])
                 await keys(i, b"2\r")
                 return await until(lambda: of(i)["state"] == "exited")
