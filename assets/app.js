@@ -4,7 +4,7 @@ import { FitAddon } from '/fit.mjs'
 const $ = id => document.getElementById(id), enc = new TextEncoder(), store = localStorage
 const KIND = { claude: 'Claude', codex: 'Codex', agy: 'Antigravity', shell: 'シェル' }
 const STATE = { working: '作業中', waiting: '回答待ち', idle: '待機', asleep: '休眠', exited: '終了', unknown: '起動中' }
-let S = { projects: [], sessions: [], requests: [], queue: [], quota: {}, shares: [] }
+let S = { projects: [], sessions: [], queue: [], quota: {}, shares: [] }
 const phone = matchMedia('(max-width:760px),(pointer:coarse) and (hover:none)')
 
 // ---- helpers
@@ -402,19 +402,14 @@ function bar() {
   const late = due(s), b = $('queued')
   b.hidden = !late
   if (late) { b.title = b.ariaLabel = late.title; b.className = late.bad ? 'bad' : ''; b.replaceChildren(icon('clock'), [late.when, late.n > 1 && `×${late.n}`].filter(Boolean).join(' ')) }
-  const waiting = S.sessions.filter(s => s.ask).length + S.requests.length
+  const waiting = S.sessions.filter(s => s.ask).length
   document.title = waiting ? `(${waiting}) Utatane` : 'Utatane'
   $('menu').classList.toggle('ask', !!waiting && !s?.ask)
   // The question of the session in view, else of any other.
-  const q = s?.ask ? s : S.sessions.find(s => s.ask), r = !s?.ask && S.requests[0], key = JSON.stringify([q?.id, q?.ask, focus, r])
+  const q = s?.ask ? s : S.sessions.find(s => s.ask), key = JSON.stringify([q?.id, q?.ask, focus])
   if (bar.key === key) return
   bar.key = key
-  $('ask').style.display = q || r ? 'block' : 'none'
-  if (r) {
-    const decide = allow => run(() => command({ do: 'decide', n: r.n, allow }))
-    return $('ask').replaceChildren(el('b', { textContent: '別のProjectへの操作の確認' }), el('p', { textContent: r.text }),
-      el('div', {}, el('button', { cls: 'box', textContent: '拒否', onclick: decide(false) }), el('button', { cls: 'go', textContent: '許可', onclick: decide(true) })))
-  }
+  $('ask').style.display = q ? 'block' : 'none'
   if (!q) return
   const answer = allow => run(() => command({ do: 'answer', id: q.id, ask: q.ask.n, allow }))
   const text = el('p', { textContent: q.ask.text }), go = el('button', { cls: 'go', textContent: '許可', disabled: q.ask.long, onclick: answer(true) })

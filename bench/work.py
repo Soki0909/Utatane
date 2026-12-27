@@ -3,7 +3,7 @@ Needs aiohttp, psutil and pyte.
 
     python bench/work.py <trusted folder>
 
-Sends a few short prompts. A request into another Project is only ever refused.
+Sends a few short prompts.
 """
 import asyncio
 import http.server
@@ -120,14 +120,12 @@ async def main():
                 check("no one was asked for permission", not any(s["ask"] for s in now["sessions"]), [s["ask"] for s in now["sessions"] if s["ask"]])
 
                 await do(do="add_project", root=str(other))
+                theirs = lambda: [s for s in now["sessions"] if s["project"] == next(p["id"] for p in now["projects"] if p["name"] == "other")]
                 await until(lambda: all(s["doing"] != "working" for s in now["sessions"]), 60)
                 await do(do="queue", id=ids["claude"], text="Use the utatane tool start_session with project 'other' and task 'say hi'. Then stop.")
-                check("another Project needs the user", await until(lambda: now["requests"], 90))
-                n = len(now["sessions"])
-                if now["requests"]:
-                    await do(do="decide", n=now["requests"][0]["n"], allow=False)
-                await asyncio.sleep(3)
-                check("refused, nothing starts", len(now["sessions"]) == n and not now["requests"])
+                check("a session starts in another Project, with no one asked", await until(lambda: len(theirs()) == 1, 90))
+                await until(lambda: all(s["doing"] != "working" for s in now["sessions"]), 60)
+                check("and only one", len(theirs()) == 1, theirs())
                 async with h.post(f"/api/s/{ids['claude']}/close", json={}) as r:
                     pass
                 check("a share closes with its session", await until(lambda: not now["shares"], 30))
