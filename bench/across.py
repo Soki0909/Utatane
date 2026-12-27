@@ -1,5 +1,5 @@
-"""Agents working across Projects, with the real CLIs: one starts a session in another
-Project, hears from it, and reads it, also while it sleeps.
+"""Agents working across Projects, with the real CLIs: one asks for a session in another
+Project, which waits for a place first, hears from it, and reads it, also while it sleeps.
 
     python bench/across.py <trusted folder>
 
@@ -8,6 +8,7 @@ ask whether to trust it. Sends a few short prompts. Nothing is written there, an
 question is answered.
 """
 import asyncio
+import json
 import subprocess
 import sys
 import tempfile
@@ -24,7 +25,12 @@ import core
 async def main():
     cwd = Path(sys.argv[1]).resolve()
     inner = next(d for d in sorted(cwd.iterdir()) if d.is_dir() and not d.name.startswith("."))
-    p = subprocess.Popen([ROOT / "target/release/utatane.exe", "--tray", "0", "--port", str(PORT), "--data", tempfile.mkdtemp()], stdout=subprocess.PIPE, text=True)
+    data = Path(tempfile.mkdtemp())
+    # Four that agents started take every place: they sleep, and a message waits for tomorrow.
+    held = [{"id": i, "project": 1, "kind": "claude", "cwd": str(cwd), "conversation": None, "spoken": False} for i in range(11, 15)]
+    queue = [{"n": i + 10, "session": i, "text": "x", "at": int(time.time()) + 86400} for i in range(11, 15)]
+    (data / "sessions.json").write_text(json.dumps({"next": 30, "projects": [{"id": 1, "name": cwd.name, "root": str(cwd), "hidden": False, "added": True}], "sessions": held, "queue": queue, "hired": [11, 12, 13, 14]}), encoding="utf-8")
+    p = subprocess.Popen([ROOT / "target/release/utatane.exe", "--tray", "0", "--port", str(PORT), "--data", str(data)], stdout=subprocess.PIPE, text=True)
     try:
         link = p.stdout.readline().strip()
         async with aiohttp.ClientSession(BASE, cookie_jar=aiohttp.CookieJar(unsafe=True), headers={"Origin": BASE}) as h:
@@ -68,18 +74,24 @@ async def main():
                 async with h.post("/api/s", json={"kind": kind, "cwd": str(cwd), "project": project}) as r:
                     return (await r.json())["id"]
 
-            rest = lambda: until(lambda: not now["queue"] and all(s["doing"] != "working" for s in now["sessions"]))
-            await do(do="add_project", root=str(cwd))
+            rest = lambda: until(lambda: len(now["queue"]) == 3 and all(s["doing"] != "working" for s in now["sessions"]))
             await do(do="add_project", root=str(inner))
             await until(lambda: len(now["projects"]) == 2)
             first, second = (next(p["id"] for p in now["projects"] if p["name"] == d.name) for d in (cwd, inner))
             c, a = await start("claude", second), await start("agy", first)
             await do(do="queue", id=a, text="Reply with only the word LIME.")
             await do(do="queue", id=c, text=f"Use the utatane tool start_session with project '{cwd.name}', kind 'codex' and this task: Send the one word PLUM to who asked, with the utatane tool send_message. Use no other tool. Then stop. After calling it, stop.")
-            check("Claude starts Codex in another Project", await until(lambda: any(s["kind"] == "codex" for s in now["sessions"])))
+            check("Claude asks for Codex in another Project, which waits for a place", await until(lambda: now["wishes"]) and now["wishes"][0]["by"] == c)
+            await until(lambda: of(c)["doing"] == "idle")
+            await asyncio.sleep(3)
+            check("once, and nothing starts", len(now["wishes"]) == 1 and not any(s["kind"] == "codex" for s in now["sessions"]), (await said(c))[-1:])
+            await do(do="unqueue", n=21)
+            check("with a place it starts by itself", await until(lambda: any(s["kind"] == "codex" for s in now["sessions"]) and not now["wishes"]))
             x = next(s["id"] for s in now["sessions"] if s["kind"] == "codex")
             check("which is that Project", of(x)["project"] == first != of(c)["project"])
-            check("Codex does it and tells Claude", await hears(c, "you", "PLUM") and any(w == "you" and "からの連絡" in t and "PLUM" in t for w, t in await said(c)))
+            check("Claude is told", await hears(c, "you", f"セッション #{x} として始めました"))
+            told = "からの連絡]\nPLUM"
+            check("Codex does it and tells Claude", await hears(c, "you", told), (await said(c))[-3:])
             check("agy answers", await hears(a, "it", "LIME"))
             await rest()
             await do(do="queue", id=x, text=f"Use the utatane tool read_session with id {c}. It names a session kind that agent was told to start. Reply with that word in upper case, and nothing else.")
@@ -93,7 +105,7 @@ async def main():
             await do(do="queue", id=c, text=f"Use the utatane tool read_session with id {x}. Reply with the last word that agent said, spelled backwards in upper case, and nothing else.")
             check("Claude reads Codex as it sleeps", await hears(c, "it", "XEDOC"), (await said(c))[-2:])
             check("which goes on sleeping", of(x)["state"] == "asleep")
-            check("no one was asked, and nothing started twice", not any(s["ask"] for s in now["sessions"]) and len(now["sessions"]) == 3, [s["ask"] for s in now["sessions"]])
+            check("no one was asked, and nothing started twice", not any(s["ask"] for s in now["sessions"]) and len(now["sessions"]) == 7, [s["ask"] for s in now["sessions"]])
             task.cancel()
     finally:
         for k in psutil.Process(p.pid).children(recursive=True):

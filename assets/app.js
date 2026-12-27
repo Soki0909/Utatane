@@ -4,7 +4,7 @@ import { FitAddon } from '/fit.mjs'
 const $ = id => document.getElementById(id), enc = new TextEncoder(), store = localStorage
 const KIND = { claude: 'Claude', codex: 'Codex', agy: 'Antigravity', shell: 'シェル' }
 const STATE = { working: '作業中', waiting: '回答待ち', idle: '待機', background: '裏で作業中', asleep: '休眠', exited: '終了', unknown: '起動中' }
-let S = { projects: [], sessions: [], queue: [], quota: {}, shares: [] }
+let S = { projects: [], sessions: [], queue: [], quota: {}, shares: [], wishes: [] }
 const phone = matchMedia('(max-width:760px),(pointer:coarse) and (hover:none)')
 
 // ---- helpers
@@ -314,7 +314,8 @@ function side() {
   const old = (found ?? past.filter(h => like(h.title))).filter(h => !open_.has(h.id) && (words || !h.archived))
   // What is open, whatever its Project, stays in reach above them.
   const now = $('open'), down = now.scrollTop
-  now.replaceChildren(...words ? [] : current().map(s => row(s, el('small', { cls: 'of', textContent: project(s.project)?.name ?? '' }))))
+  const n = S.wishes.length
+  now.replaceChildren(...n ? [el('button', { cls: 'row', title: 'エージェントが頼んだセッションの順番待ち', onclick: run(async () => { document.body.classList.remove('open'); (await opened()).go('予約') }) }, icon('clock'), el('span', { textContent: `開始待ち ${n}件` }))] : [], ...words ? [] : current().map(s => row(s, el('small', { cls: 'of', textContent: project(s.project)?.name ?? '' }))))
   now.hidden = !now.childElementCount; now.scrollTop = down
   const month = Date.now() / 1000 - 30 * 86400
   const was = h => el('div', { cls: 'was', oncontextmenu: e => { e.preventDefault(); pastMenu(h) } },

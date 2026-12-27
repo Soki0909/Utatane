@@ -1,0 +1,171 @@
+"""Sessions that agents ask for past the limit: they wait in line, start once by themselves,
+outlive a restart, and who asked is told once. Uses a stand-in for Claude, so it costs
+nothing. Needs aiohttp, and rustc for the stand-in.
+
+    python bench/hire.py
+"""
+import asyncio
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+import aiohttp
+from core import ROOT, check
+import core
+from now import FORWARD
+
+PORT = 18821
+BASE = f"http://127.0.0.1:{PORT}"
+
+
+async def main():
+    tmp = Path(tempfile.mkdtemp()).resolve()
+    fake, home, work, other, gone = (tmp / n for n in ("fake", "home", "work", "other", "gone"))
+    for d in (fake, home, work, other, gone):
+        d.mkdir()
+    shutil.copy(ROOT / "bench/fake_claude.py", fake)
+    (tmp / "f.rs").write_text(FORWARD.replace("PYTHON", json.dumps(sys.executable)).replace("FAKE", json.dumps(str(fake / "fake_claude.py"))))
+    subprocess.run(["rustc", "-o", fake / "claude.exe", tmp / "f.rs"], check=True)
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("CLAUDE", "UTATANE"))}
+    env |= {"PATH": f"{fake};{os.environ['PATH']}", "USERPROFILE": str(home), "UTATANE_MCP_TOKEN": "t" * 40}
+
+    def log(what, text=""):
+        f = fake / "claude.jsonl"
+        all = [json.loads(x) for x in f.read_text(encoding="utf-8").splitlines()] if f.exists() else []
+        return [x for x in all if x["what"] == what and text in x.get("text", "")]
+
+    now = {}
+
+    class Core:
+        """One run of the core, on the same data every time."""
+        def __init__(self, *args):
+            self.args = args
+
+        async def __aenter__(self):
+            self.p = subprocess.Popen([ROOT / "target/release/utatane.exe", "--tray", "0", "--port", str(PORT), "--data", str(tmp / "data"), *self.args], stdout=subprocess.PIPE, text=True, env=env)
+            link = self.p.stdout.readline().strip()
+            self.h = aiohttp.ClientSession(BASE, cookie_jar=aiohttp.CookieJar(unsafe=True), headers={"Origin": BASE})
+            await (await self.h.get(link)).read()
+            live = await self.h.ws_connect("/live")
+            now.clear()
+
+            async def watch():
+                async for m in live:
+                    now.update(m.json())
+
+            self.task = asyncio.create_task(watch())
+            await until(lambda: now)
+            return self
+
+        async def __aexit__(self, *_):
+            self.task.cancel()
+            await self.h.close()
+            self.p.kill()
+            self.p.wait()
+
+        async def do(self, **c):
+            async with self.h.post("/api/do", json=c) as r:
+                return r.status
+
+        async def start(self):
+            async with self.h.post("/api/s", json={"kind": "claude", "cwd": str(work)}) as r:
+                return (await r.json())["id"]
+
+    async def until(f, cap=25):
+        end = time.monotonic() + cap
+        while time.monotonic() < end:
+            if f():
+                return True
+            await asyncio.sleep(0.05)
+        return False
+
+    async def ask(task, **more):
+        me = [e for e in log("start") if e["session"] == str(boss)][-1]
+        m = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "start_session", "arguments": {"task": task, **more}}}
+        head = {"Authorization": "Bearer " + "t" * 40, "X-Utatane-Session": str(boss), "X-Utatane-Key": me["key"]}
+        async with aiohttp.request("POST", BASE + "/mcp/utatane", json=m, headers=head) as r:
+            b = (await r.json())["result"]
+        return b["isError"], b["content"][0]["text"]
+
+    waiting = lambda: [w["task"] for w in now["wishes"]]
+    n_of = lambda task: next(w["n"] for w in now["wishes"] if w["task"] == task)
+    # The task itself, given to a new session; and what the one who asked was told of it.
+    ran = lambda task: [x for x in log("turn", "\n" + task) if "からの依頼" in x["text"]]
+    told = lambda task, what="": [x for x in log("turn", "依頼の内容: " + task) if x["session"] == str(boss) and what in x["text"]]
+    ids = lambda: {s["id"] for s in now["sessions"]}
+
+    async with Core("--low-mb", "0") as c:
+        await c.do(do="add_project", root=str(other))
+        await c.do(do="add_project", root=str(gone))
+        boss = await c.start()
+        await until(lambda: any(e["session"] == str(boss) for e in log("start")))
+        # Asked for at the same moment, so that all look for a place at once.
+        r = await asyncio.gather(*(ask(f"TASK{i}", **({"project": "other"} if i % 2 else {})) for i in range(6)))
+        began, wait = [x for x in r if "Started as session" in x[1]], [x for x in r if "waits in line" in x[1]]
+        check("of six at once four start and two wait, and the answers say which", len(began) == 4 and len(wait) == 2 and not any(x[0] for x in r) and await until(lambda: len(waiting()) == 2) and len(ids()) == 5, r)
+        check("those four have their task", await until(lambda: len(ran("TASK")) == 4), ran("TASK"))
+        for t in ("CANCEL", "LATER"):
+            await ask(t)
+        await ask("NOWHERE", project="gone")
+        await ask("LAST", project="other")
+        await until(lambda: len(waiting()) == 6)
+        line = waiting()
+        check("the oldest is first, whatever its Project", line[2:] == ["CANCEL", "LATER", "NOWHERE", "LAST"], line)
+        check("a task too long is refused at once", (await ask("x" * (64 << 10)))[0] and len(waiting()) == 6)
+        k = n_of("CANCEL")
+        check("the user can cancel one", await c.do(do="dismiss", n=k) == 204 and await until(lambda: "CANCEL" not in waiting()))
+        check("and who asked is told", await until(lambda: told("CANCEL", "取り消しました")))
+        check("one that is gone cannot be cancelled again", await c.do(do="dismiss", n=k) == 409)
+        await asyncio.sleep(3)
+        check("without a place nothing starts", waiting() == [t for t in line if t != "CANCEL"] and len(ids()) == 5)
+        one = next(iter(ids() - {boss}))
+        n = n_of(line[0])
+        async with c.h.post(f"/api/s/{one}/close", json={}) as r:
+            assert r.status == 204
+        check("one that ends makes room for the oldest", await until(lambda: len(ran(line[0])) == 1) and await until(lambda: waiting() == [line[1], "LATER", "NOWHERE", "LAST"]) and ran(line[0])[0]["session"] == str(n), waiting())
+        check("who asked is told its number", await until(lambda: told(line[0], f"セッション #{n} として始めました")))
+        await asyncio.sleep(3)
+        check("only one starts", len(ran(line[0])) == 1 and len(waiting()) == 4 and len(ids()) == 5)
+
+    # Every session is asleep now, so there is room, but no memory.
+    async with Core("--low-mb", "99999999") as c:
+        await asyncio.sleep(4)
+        check("a restart keeps the line, and short of memory it waits too", waiting() == [line[1], "LATER", "NOWHERE", "LAST"] and len(ids()) == 5, waiting())
+        gone.rmdir()
+
+    async with Core("--low-mb", "0") as c:
+        check("with memory they start, in order", await until(lambda: not now["wishes"], 40) and await until(lambda: ran("LAST")), waiting())
+        order = [int(ran(t)[0]["session"]) for t in (line[1], "LATER", "LAST")]
+        check("each once", order == sorted(order) and all(len(ran(t)) == 1 for t in (line[1], "LATER", "LAST")) and len(ids()) == 8, order)
+        check("one that cannot start is told of, with the reason", await until(lambda: told("NOWHERE", "フォルダが見つかりません")) and not ran("NOWHERE"), told("NOWHERE"))
+        await until(lambda: told("LAST"))
+        await asyncio.sleep(3)
+        check("and each is told of once", all(len(told(t)) == 1 for t in (line[0], line[1], "CANCEL", "LATER", "NOWHERE", "LAST")) and not ran("CANCEL"), [len(told(t)) for t in (*line[:2], "CANCEL", "LATER", "NOWHERE", "LAST")])
+        await asyncio.sleep(1)
+
+    # The core ended after the session was there, and before it had its task.
+    file = tmp / "data/sessions.json"
+    kept = json.loads(file.read_text(encoding="utf-8"))
+    half = max(s["id"] for s in kept["sessions"])
+    kept["queue"], kept["hired"] = [], []
+    kept["wishes"] = [{"n": half, "project": kept["projects"][0]["id"], "kind": "claude", "task": "HALF", "by": boss, "starting": True}]
+    file.write_text(json.dumps(kept), encoding="utf-8")
+    async with Core("--low-mb", "0") as c:
+        was = len(kept["sessions"])
+        check("one begun before the end goes on as the same session", await until(lambda: len(ran("HALF")) == 1) and ran("HALF")[0]["session"] == str(half) and len(ids()) == was and not now["wishes"], ran("HALF"))
+        check("and is told of", await until(lambda: len(told("HALF")) == 1))
+    del kept["wishes"], kept["hired"]
+    file.write_text(json.dumps(kept), encoding="utf-8")
+    async with Core("--low-mb", "0") as c:
+        check("a list of an older version is read", len(ids()) == was and now["wishes"] == [])
+    shutil.rmtree(tmp, ignore_errors=True)
+
+
+asyncio.run(main())
+sys.exit(0 if core.OK else 1)
