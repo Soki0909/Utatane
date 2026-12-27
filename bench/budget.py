@@ -9,6 +9,7 @@ import gzip
 import json
 import os
 import re
+import shutil
 import statistics
 import subprocess
 import sys
@@ -148,6 +149,8 @@ async def main():
     finally:
         p.kill()
         p.wait()
+        # 300 MB, which would stay after every run.
+        shutil.rmtree(tmp, ignore_errors=True)
     print("| " + " | ".join([time.strftime("%Y-%m-%d")] + [f"{v:.3g}" for _, v, _, _ in got]) + " |")
     sys.exit(any(v > limit for _, v, limit, _ in got))
 

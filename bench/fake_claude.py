@@ -32,6 +32,13 @@ def hook(name, **more):
     urllib.request.urlopen(r).read()
 
 
+def record(who, text):
+    d = Path(E["USERPROFILE"]) / ".claude/projects/x"
+    d.mkdir(parents=True, exist_ok=True)
+    with lock, open(d / f"{ID}.jsonl", "a", encoding="utf-8") as f:
+        f.write(json.dumps({"type": who, "timestamp": "2026-12-27T00:00:00Z", "message": {"role": who, "content": text}}) + "\n")
+
+
 def ask():
     state["question"] = True
     print("Allow this? 1. Yes 2. No", flush=True)
@@ -42,6 +49,7 @@ def turn(text):
     state["mode"] = text.split()[0]
     hook("UserPromptSubmit", prompt=text)
     log("turn", text=text)
+    record("user", text)
     n = int(re.search(r"steps (\d+)", text)[1]) if "steps" in text else 3 if state["mode"] in ("trap", "deaf") else 0
     for _ in range(n):
         time.sleep(1)
@@ -62,6 +70,7 @@ def turn(text):
     if state["mode"] == "fails":
         state["question"] = True
         return hook("StopFailure", last_assistant_message="limit")
+    record("assistant", "done: " + text)
     hook("Stop", background_tasks=[{}] if state["mode"] == "leaves" else [])
 
 

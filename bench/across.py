@@ -1,0 +1,109 @@
+"""Agents working across Projects, with the real CLIs: one starts a session in another
+Project, hears from it, and reads it, also while it sleeps.
+
+    python bench/across.py <trusted folder>
+
+Claude belongs to a second Project but works in that same folder: elsewhere the CLIs would
+ask whether to trust it. Sends a few short prompts. Nothing is written there, and no
+question is answered.
+"""
+import asyncio
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+import aiohttp
+import psutil
+from agents import BASE, PORT, ROOT
+from core import check
+import core
+
+
+async def main():
+    cwd = Path(sys.argv[1]).resolve()
+    inner = next(d for d in sorted(cwd.iterdir()) if d.is_dir() and not d.name.startswith("."))
+    p = subprocess.Popen([ROOT / "target/release/utatane.exe", "--tray", "0", "--port", str(PORT), "--data", tempfile.mkdtemp()], stdout=subprocess.PIPE, text=True)
+    try:
+        link = p.stdout.readline().strip()
+        async with aiohttp.ClientSession(BASE, cookie_jar=aiohttp.CookieJar(unsafe=True), headers={"Origin": BASE}) as h:
+            await (await h.get(link)).read()
+            live, now = await h.ws_connect("/live"), {}
+
+            async def watch():
+                async for m in live:
+                    now.update(m.json())
+
+            task = asyncio.create_task(watch())
+
+            async def do(**c):
+                async with h.post("/api/do", json=c) as r:
+                    assert r.status == 204, await r.text()
+
+            async def until(f, cap=120):
+                end = time.monotonic() + cap
+                while time.monotonic() < end:
+                    if now and f():
+                        return True
+                    await asyncio.sleep(0.2)
+                return False
+
+            of = lambda i: next(s for s in now["sessions"] if s["id"] == i)
+
+            async def said(i):
+                s = of(i)
+                async with h.get("/api/talk", params={"kind": s["kind"], "id": s["conversation"] or "x"}) as r:
+                    return [(x["who"], x["text"]) for x in (await r.json())["items"]] if r.status == 200 else []
+
+            async def hears(i, who, word, cap=150):
+                end = time.monotonic() + cap
+                while time.monotonic() < end:
+                    if any(w == who and word in t for w, t in await said(i)):
+                        return True
+                    await asyncio.sleep(1)
+                return False
+
+            async def start(kind, project):
+                async with h.post("/api/s", json={"kind": kind, "cwd": str(cwd), "project": project}) as r:
+                    return (await r.json())["id"]
+
+            rest = lambda: until(lambda: not now["queue"] and all(s["doing"] != "working" for s in now["sessions"]))
+            await do(do="add_project", root=str(cwd))
+            await do(do="add_project", root=str(inner))
+            await until(lambda: len(now["projects"]) == 2)
+            first, second = (next(p["id"] for p in now["projects"] if p["name"] == d.name) for d in (cwd, inner))
+            c, a = await start("claude", second), await start("agy", first)
+            await do(do="queue", id=a, text="Reply with only the word LIME.")
+            await do(do="queue", id=c, text=f"Use the utatane tool start_session with project '{cwd.name}', kind 'codex' and this task: Send the one word PLUM to who asked, with the utatane tool send_message. Use no other tool. Then stop. After calling it, stop.")
+            check("Claude starts Codex in another Project", await until(lambda: any(s["kind"] == "codex" for s in now["sessions"])))
+            x = next(s["id"] for s in now["sessions"] if s["kind"] == "codex")
+            check("which is that Project", of(x)["project"] == first != of(c)["project"])
+            check("Codex does it and tells Claude", await hears(c, "you", "PLUM") and any(w == "you" and "からの連絡" in t and "PLUM" in t for w, t in await said(c)))
+            check("agy answers", await hears(a, "it", "LIME"))
+            await rest()
+            await do(do="queue", id=x, text=f"Use the utatane tool read_session with id {c}. It names a session kind that agent was told to start. Reply with that word in upper case, and nothing else.")
+            check("Codex reads Claude in another Project", await hears(x, "it", "CODEX"))
+            await do(do="queue", id=c, text=f"Use the utatane tool read_session with id {a}. Reply with the last word that agent said, spelled backwards in upper case, and nothing else.")
+            check("Claude reads agy there", await hears(c, "it", "EMIL"), (await said(c))[-2:])
+            await rest()
+            async with h.post(f"/api/s/{x}/sleep", json={}) as r:
+                assert r.status < 300, await r.text()
+            await until(lambda: of(x)["state"] == "asleep")
+            await do(do="queue", id=c, text=f"Use the utatane tool read_session with id {x}. Reply with the last word that agent said, spelled backwards in upper case, and nothing else.")
+            check("Claude reads Codex as it sleeps", await hears(c, "it", "XEDOC"), (await said(c))[-2:])
+            check("which goes on sleeping", of(x)["state"] == "asleep")
+            check("no one was asked, and nothing started twice", not any(s["ask"] for s in now["sessions"]) and len(now["sessions"]) == 3, [s["ask"] for s in now["sessions"]])
+            task.cancel()
+    finally:
+        for k in psutil.Process(p.pid).children(recursive=True):
+            try:
+                k.kill()
+            except psutil.NoSuchProcess:
+                pass
+        p.kill()
+        p.wait()
+
+
+asyncio.run(main())
+sys.exit(0 if core.OK else 1)

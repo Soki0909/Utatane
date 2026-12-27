@@ -49,6 +49,7 @@
     python bench/lifecycle.py <フォルダ>          # クラッシュ、再起動、自動休眠
     python bench/work.py <フォルダ>               # 予約、残り枠、AI の道具
     python bench/now_live.py <フォルダ>           # 作業中に送った文を、途中で読むか
+    python bench/across.py <フォルダ>             # 別の Project での開始、報告、会話の読み取り
     python bench/agy.py <フォルダ> [tools]        # Antigravity への送信（拒否だけを押す）
     python bench/asks.py <フォルダ>               # 承認の確認（拒否だけを押す）
     python bench/past.py <フォルダ>               # Utatane の外で始めた会話の一覧と再開
