@@ -2,7 +2,7 @@
 //! commands that change it.
 use crate::session::{Doing, Happened, Home, Info, Kind, Saved, Session, State};
 use crate::tools::{Desk, Share, Wish};
-use crate::{codex, mcp, queue::Queued, quota::Quota, push::Push, talk::Past};
+use crate::{codex, mcp, queue::{Gone, Queued}, quota::Quota, push::Push, talk::Past};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -35,6 +35,7 @@ pub struct Kept {
     /// Closed ones, newest last.
     pub closed: Vec<Past>,
     pub queue: Vec<Queued>,
+    pub gone: Vec<Gone>,
     pub quota: HashMap<Kind, Quota>,
     pub shares: Vec<Share>,
     pub hired: Vec<u32>,
@@ -86,6 +87,8 @@ pub struct Shown {
     projects: Vec<Project>,
     sessions: Vec<Info>,
     queue: Vec<Queued>,
+    /// Taken out of it, and may be put back.
+    gone: Vec<Gone>,
     quota: HashMap<Kind, Quota>,
     /// Always empty. A page left open since an older version still reads it.
     requests: [(); 0],
@@ -101,6 +104,8 @@ pub struct App {
     pub closed: Mutex<Vec<Past>>,
     pub marks: Mutex<Marks>,
     pub queue: Mutex<Vec<Queued>>,
+    /// Locked after the queue, where both are.
+    pub gone: Mutex<Vec<Gone>>,
     /// Sessions a message is on its way to, so that a second waits.
     pub sending: Mutex<std::collections::HashSet<u32>>,
     pub quota: Mutex<HashMap<Kind, Quota>>,
@@ -143,15 +148,16 @@ impl App {
         let shares = self.desk.shares.lock().unwrap().clone();
         // Sent whole at every change, so only the beginning of a long task.
         let wishes = self.desk.wishes.lock().unwrap().iter().map(|w| Wish { task: w.task.chars().take(1000).collect(), ..w.clone() }).collect();
-        Shown { projects, sessions, requests: [], shares, wishes, queue: self.queue.lock().unwrap().clone(), quota: self.quota.lock().unwrap().clone() }
+        Shown { projects, sessions, requests: [], shares, wishes, queue: self.queue.lock().unwrap().clone(), gone: self.gone.lock().unwrap().clone(), quota: self.quota.lock().unwrap().clone() }
     }
 
     fn kept(&self) -> Kept {
         // Together, for a wish becomes a message; and before the sessions, so that no
         // message is without its own.
-        let (wishes, queue) = {
+        let (wishes, queue, gone) = {
             let w = self.desk.wishes.lock().unwrap();
-            (w.clone(), self.queue.lock().unwrap().clone())
+            let q = self.queue.lock().unwrap();
+            (w.clone(), q.clone(), self.gone.lock().unwrap().clone())
         };
         let hired = self.desk.hired.lock().unwrap().clone();
         let sessions = self.sessions.lock().unwrap().values().filter_map(|s| s.saved()).collect();
@@ -159,7 +165,7 @@ impl App {
         let next = *self.next.lock().unwrap();
         let closed = self.closed.lock().unwrap().clone();
         let shares = self.desk.shares.lock().unwrap().clone();
-        Kept { next, projects, sessions, closed, shares, hired, wishes, queue, trusted: self.home.trusted.lock().unwrap().clone(), marks: self.marks.lock().unwrap().clone(), quota: self.quota.lock().unwrap().clone() }
+        Kept { next, projects, sessions, closed, shares, hired, wishes, queue, gone, trusted: self.home.trusted.lock().unwrap().clone(), marks: self.marks.lock().unwrap().clone(), quota: self.quota.lock().unwrap().clone() }
     }
 
     /// The Project holding this folder, or a new one.
@@ -177,6 +183,7 @@ impl App {
         let Some(s) = self.sessions.lock().unwrap().remove(&id) else { return };
         s.kill();
         self.queue.lock().unwrap().retain(|q| q.session != id);
+        self.gone.lock().unwrap().retain(|g| g.was.session != id);
         if let Some(p) = s.past() {
             let own = holding(&self.projects.lock().unwrap(), &p.cwd) == Some(s.project);
             let m = &mut self.marks.lock().unwrap();
@@ -226,7 +233,12 @@ pub enum Command {
         #[serde(default)]
         now: bool,
     },
+    /// To be edited.
     Unqueue { n: u32 },
+    Cancel { n: u32 },
+    Restore { n: u32 },
+    /// It was right to cancel it.
+    Forget { n: u32 },
     /// One that waits goes now instead.
     Hurry { n: u32 },
     Retry { n: u32 },
@@ -339,6 +351,9 @@ pub async fn run(app: &Arc<App>, c: Command) -> Result<(), String> {
         }
         Command::Import { sessions, closed, quota } => import(app, sessions, closed, quota),
         Command::Unqueue { n } => crate::queue::take_back(app, n)?,
+        Command::Cancel { n } => crate::queue::cancel(app, n, None).map(|_| ())?,
+        Command::Restore { n } => crate::queue::restore(app, n)?,
+        Command::Forget { n } => app.gone.lock().unwrap().retain(|g| g.was.n != n),
         Command::Hurry { n } => crate::queue::hurry(app, n)?,
         Command::Retry { n } => crate::queue::retry(app, n),
         Command::Dismiss { n } => crate::tools::dismiss(app, n)?,

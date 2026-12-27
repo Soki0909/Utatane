@@ -143,6 +143,7 @@ async fn main() {
         closed: kept.closed.into(),
         marks: kept.marks.into(),
         queue: kept.queue.into(),
+        gone: kept.gone.into(),
         sending: Default::default(),
         quota: kept.quota.into(),
         asking_agy: Default::default(),

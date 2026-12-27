@@ -23,6 +23,9 @@ pub struct Queued {
     /// Which session sent it, if the user did not.
     #[serde(default)]
     pub by: Option<String>,
+    /// That session's id, for it may take back its own. 0 is Utatane itself.
+    #[serde(default)]
+    pub from: Option<u32>,
     /// Why it was given up. It stays until the user decides.
     #[serde(default)]
     pub failed: Option<String>,
@@ -38,7 +41,20 @@ impl Queued {
     }
 }
 
-pub fn add(app: &App, session: u32, text: &str, at: Option<u64>, now: bool, by: Option<String>) -> Result<u32, String> {
+/// One taken out of the line that can be put back.
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+pub struct Gone {
+    #[serde(flatten)]
+    pub was: Queued,
+    /// The agent that did it, if the user did not.
+    pub who: Option<String>,
+    pub when: u64,
+}
+
+/// How long the user may think again about their own.
+const REGRET: u64 = 600;
+
+pub fn add(app: &App, session: u32, text: &str, at: Option<u64>, now: bool, by: Option<(u32, String)>) -> Result<u32, String> {
     let s = app.session(session).ok_or("セッションが見つかりません")?;
     if s.kind == Kind::Shell {
         return Err("シェルには送れません".into());
@@ -56,7 +72,7 @@ pub fn add(app: &App, session: u32, text: &str, at: Option<u64>, now: bool, by: 
         return Err("待っている文が多すぎます".into());
     }
     forget_refusal(&q, &s);
-    q.push(Queued { n, session, text: text.into(), at, now: now && at.is_none(), by, failed: None, sending: false });
+    q.push(Queued { n, session, text: text.into(), at, now: now && at.is_none(), from: by.as_ref().map(|b| b.0), by: by.map(|b| b.1), failed: None, sending: false });
     drop(q);
     app.home.touch();
     Ok(n)
@@ -109,6 +125,43 @@ pub fn take_back(app: &App, n: u32) -> Result<(), String> {
     let mut all = app.queue.lock().unwrap();
     let i = all.iter().position(|q| q.n == n && !q.sending).ok_or("もう送信されています")?;
     all.remove(i);
+    Ok(())
+}
+
+/// Out of the line, by the user or by an agent. What is not an agent's own can be put back.
+pub fn cancel(app: &App, n: u32, who: Option<(u32, String)>) -> Result<Queued, String> {
+    let mut all = app.queue.lock().unwrap();
+    let i = all.iter().position(|q| q.n == n).ok_or("その予約はもうありません")?;
+    if all[i].sending {
+        return Err("もう渡し始めたので、取り消せません".into());
+    }
+    let q = all.remove(i);
+    if who.is_none() || who.as_ref().map(|w| w.0) != q.from {
+        let mut gone = app.gone.lock().unwrap();
+        gone.push(Gone { was: q.clone(), who: who.map(|w| w.1), when: quota::now() });
+        if gone.len() > 50 {
+            // The user's own first, for they know of those.
+            let i = gone.iter().position(|g| g.who.is_none()).unwrap_or(0);
+            gone.remove(i);
+        }
+    }
+    drop(all);
+    app.home.touch();
+    Ok(q)
+}
+
+/// Back as it was, under its old number, so that it can only be there once.
+pub fn restore(app: &App, n: u32) -> Result<(), String> {
+    let mut all = app.queue.lock().unwrap();
+    let mut gone = app.gone.lock().unwrap();
+    let i = gone.iter().position(|g| g.was.n == n).ok_or("もう元に戻せません")?;
+    let s = app.session(gone[i].was.session).ok_or("セッションが見つかりません")?;
+    if all.len() >= 200 {
+        return Err("待っている文が多すぎます".into());
+    }
+    forget_refusal(&all, &s);
+    all.push(gone.remove(i).was);
+    all.sort_by_key(|q| q.n);
     Ok(())
 }
 
@@ -197,6 +250,11 @@ pub async fn work(app: Arc<App>) {
             tokio::spawn(crate::tools::hire_next(app.clone()));
         }
         let now = quota::now();
+        let old = |g: &Gone| g.who.is_none() && g.when + REGRET < now;
+        if app.gone.lock().unwrap().iter().any(old) {
+            app.gone.lock().unwrap().retain(|g| !old(g));
+            app.home.touch();
+        }
         let mut first: Vec<Queued> = vec![];
         for q in app.queue.lock().unwrap().iter().filter(|q| q.failed.is_none() && q.at.is_none_or(|t| t <= now)) {
             match first.iter_mut().find(|f| f.session == q.session) {
