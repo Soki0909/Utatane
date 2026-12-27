@@ -28,6 +28,8 @@ pub struct Hub {
     busy: Mutex<HashMap<String, Doing>>,
     job: Mutex<std::sync::Weak<Job>>,
     out: Mutex<Option<tokio::sync::mpsc::UnboundedSender<Value>>>,
+    /// Who waits for the answer to which question of ours.
+    asked: Mutex<HashMap<u64, tokio::sync::oneshot::Sender<Value>>>,
     /// The folders the running server was told to trust.
     trusted: Mutex<Vec<String>>,
 }
@@ -72,6 +74,18 @@ impl Hub {
         if let Some(o) = &*self.out.lock().unwrap() {
             let _ = o.send(json!({"id": 2, "method": method, "params": params}));
         }
+    }
+
+    /// Asks, and waits for what it says, be it a result or an error.
+    async fn call(&self, method: &str, params: Value) -> Res<Value> {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1000);
+        let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let (tell, heard) = tokio::sync::oneshot::channel();
+        self.asked.lock().unwrap().insert(id, tell);
+        let sent = self.out.lock().unwrap().as_ref().is_some_and(|o| o.send(json!({"id": id, "method": method, "params": params})).is_ok());
+        let r = if sent { tokio::time::timeout(Duration::from_secs(20), heard).await.ok().and_then(Result::ok) } else { None };
+        self.asked.lock().unwrap().remove(&id);
+        r.ok_or_else(|| "Codex の応答がありません".into())
     }
 
     pub fn job_mb(&self) -> u64 {
@@ -274,6 +288,8 @@ async fn keep(app: Arc<App>, first: (Arc<Job>, Socket)) {
                 }
             }
             job.kill();
+            *app.codex.out.lock().unwrap() = None;
+            app.codex.asked.lock().unwrap().clear();
             app.codex.busy.lock().unwrap().clear();
             if began.elapsed() > LINGER {
                 failures = 0;
@@ -298,6 +314,10 @@ fn heard(app: &App, m: &Value) {
     let method = m["method"].as_str().unwrap_or("");
     if !method.is_empty() && !m["id"].is_null() {
         return question(app, method, m);
+    }
+    if let Some(who) = m["id"].as_u64().and_then(|i| app.codex.asked.lock().unwrap().remove(&i)) {
+        let _ = who.send(m.clone());
+        return;
     }
     match method {
         "" if m["result"]["rateLimits"].is_object() => crate::quota::codex(app, &m["result"]),
@@ -343,6 +363,67 @@ fn heard(app: &App, m: &Value) {
             }
         }
         _ => {}
+    }
+}
+
+/// Hands a message to the turn under way, past the screen, so that it can answer no
+/// question. `false`: not taken, try again later.
+///
+/// The server says yes before the agent reads it, and forgets it if the turn is stopped
+/// first. So it counts as sent once it is in the conversation, under the name we gave it.
+pub async fn steer(app: &Arc<App>, s: &crate::session::Session, q: &crate::queue::Queued) -> Res<bool> {
+    let hub = &app.codex;
+    let Some(id) = s.conversation().filter(|_| s.info().ask.is_none()) else { return Ok(false) };
+    let Ok(turns) = hub.call("thread/turns/list", json!({"threadId": id, "limit": 1})).await else { return Ok(false) };
+    let Ok(items) = hub.call("thread/items/list", json!({"threadId": id, "limit": 1, "sortDirection": "desc"})).await else { return Ok(false) };
+    // An older Codex without these could not tell us whether it arrived.
+    if turns["error"]["code"] == -32601 || items["error"]["code"] == -32601 {
+        crate::queue::no_hurry(app, q.n);
+        return Ok(false);
+    }
+    let last = &turns["result"]["data"][0];
+    let Some(turn) = last["id"].as_str().filter(|_| last["status"] == "inProgress" && items["error"].is_null()) else { return Ok(false) };
+    if s.info().ask.is_some() {
+        return Ok(false);
+    }
+    if !crate::queue::begin(app, q.n) {
+        return Ok(true);
+    }
+    let name = format!("utatane-{}", hex(&random::<8>()));
+    let unsure = |_| "届いたか確かめられません。端末を確かめてください".to_string();
+    let params = json!({"threadId": id, "expectedTurnId": turn, "clientUserMessageId": name, "input": [{"type": "text", "text": q.text}]});
+    if !hub.call("turn/steer", params).await.map_err(unsure)?["error"].is_null() {
+        // The turn has just ended, or is one that takes nothing, such as a review.
+        return Ok(false);
+    }
+    let (mut n, mut rest) = (0, 0);
+    while rest < 3 {
+        n += 1;
+        tokio::time::sleep(Duration::from_secs(if n < 10 { 1 } else { 3 })).await;
+        rest = if hub.busy.lock().unwrap().contains_key(&id) { 0 } else { rest + 1 };
+        // At work it is among the last. Once all is over, look through the whole turn.
+        if taken(hub, &id, turn, &name, rest == 3).await.map_err(unsure)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Whether the message of this name is in the conversation.
+async fn taken(hub: &Hub, id: &str, turn: &str, name: &str, all: bool) -> Res<bool> {
+    let mut p = json!({"threadId": id, "limit": if all { 100 } else { 10 }, "sortDirection": "desc"});
+    loop {
+        let r = hub.call("thread/items/list", p.clone()).await?;
+        let page = r["result"]["data"].as_array().ok_or("no list")?;
+        if page.iter().any(|i| i["item"]["clientId"] == name) {
+            return Ok(true);
+        }
+        let next = &r["result"]["nextCursor"];
+        // Newest first, and the ids of turns grow: an older one ends the search.
+        if !all || next.is_null() || page.iter().any(|i| i["turnId"].as_str().is_some_and(|t| t < turn)) {
+            return Ok(false);
+        }
+        p["cursor"] = next.clone();
     }
 }
 

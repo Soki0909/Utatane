@@ -96,6 +96,8 @@ pub struct App {
     pub closed: Mutex<Vec<Past>>,
     pub marks: Mutex<Marks>,
     pub queue: Mutex<Vec<Queued>>,
+    /// Sessions a message is on its way to, so that a second waits.
+    pub sending: Mutex<std::collections::HashSet<u32>>,
     pub quota: Mutex<HashMap<Kind, Quota>>,
     /// Held while agy starts to answer something of ours, so that only one does.
     pub asking_agy: tokio::sync::Mutex<()>,
@@ -207,8 +209,12 @@ pub enum Command {
         at: Option<u64>,
         #[serde(default)]
         after_limit: bool,
+        #[serde(default)]
+        now: bool,
     },
     Unqueue { n: u32 },
+    /// One that waits goes now instead.
+    Hurry { n: u32 },
     Retry { n: u32 },
     /// To what an agent asked of another Project.
     Decide { n: u32, allow: bool },
@@ -313,12 +319,13 @@ pub async fn run(app: &Arc<App>, c: Command) -> Result<(), String> {
                 None => names.remove(&conversation),
             };
         }
-        Command::Queue { id, text, at, after_limit } => {
+        Command::Queue { id, text, at, after_limit, now } => {
             let at = if after_limit { Some(after_limit_of(app, id)?) } else { at };
-            crate::queue::add(app, id, &text, at, None)?;
+            crate::queue::add(app, id, &text, at, now, None)?;
         }
         Command::Import { sessions, closed, quota } => import(app, sessions, closed, quota),
         Command::Unqueue { n } => crate::queue::take_back(app, n)?,
+        Command::Hurry { n } => crate::queue::hurry(app, n)?,
         Command::Retry { n } => crate::queue::retry(app, n),
         Command::Decide { n, allow } => crate::tools::decide(app, n, allow).await?,
         Command::Unshare { at } => crate::tools::unshare(app, |s| s.at == at).await,

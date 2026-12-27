@@ -36,6 +36,7 @@
     python bench/mcp.py                          # MCP の窓口
     python bench/trust.py                        # 未知のフォルダで「信頼するか」に勝手に答えないこと
     python bench/startup.py                      # 起動時の質問、その許可、Codex の更新（作り物の Codex を使う。約 6 分）
+    python bench/now.py                          # 作業中に送る文（作り物の Claude と Codex を使う。約 3 分）
     python bench/agy_fake.py                     # Antigravity の失敗、途中終了、裏の作業、起動時の質問（偽物を使う）
     pwsh bench/install.ps1                       # 反映の道具（写しで試す。元の版に戻ることも）
     node bench/ui.cjs <画像の出力先>               # 画面（作り物の会話だけを使う）
@@ -47,6 +48,7 @@
     python bench/agents.py <フォルダ>             # 状態、休眠、再開
     python bench/lifecycle.py <フォルダ>          # クラッシュ、再起動、自動休眠
     python bench/work.py <フォルダ>               # 予約、残り枠、AI の道具
+    python bench/now_live.py <フォルダ>           # 作業中に送った文を、途中で読むか
     python bench/agy.py <フォルダ> [tools]        # Antigravity への送信（拒否だけを押す）
     python bench/asks.py <フォルダ>               # 承認の確認（拒否だけを押す）
     python bench/past.py <フォルダ>               # Utatane の外で始めた会話の一覧と再開

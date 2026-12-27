@@ -420,7 +420,13 @@ async fn event(Ax(app): S, h: HeaderMap, Json(m): Json<serde_json::Value>) -> Re
                 quota::claude(&app, &m);
             }
         }
-        Some(s) => s.event(&m),
+        Some(s) => {
+            s.event(&m);
+            // One of a subagent is no pause of the conversation itself.
+            if m["hook_event_name"] == "PostToolBatch" && m["agent_id"].is_null() {
+                crate::queue::at_pause(&app, &s).await;
+            }
+        }
         None => return err(StatusCode::UNAUTHORIZED, "bad key"),
     }
     Json(serde_json::json!({})).into_response()

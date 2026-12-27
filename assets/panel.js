@@ -239,29 +239,38 @@ export default function ({ $, el, icon, ib, kind, copy, api, run, KIND, project,
 
   // ---- messages to send later
 
+  function goes(q) {
+    const s = by(q.session)
+    if (q.sending) return '渡しました。読まれるのを待っています'
+    if (q.at) return `${stamp(q.at)} に送信`
+    if (!q.now) return '手が空き次第送信'
+    if (s?.ask) return '回答のあとに送信'
+    if (s?.state !== 'live' || s.doing !== 'working') return 'すぐ送信'
+    return s.kind === 'agy' && !s.hosted || /^[/!]/.test(q.text) ? '作業の途中では渡せないため、手が空き次第送信' : '作業の区切りで送信'
+  }
   function jobs() {
     const { queue, shares } = live()
-    return [...queue.map(q => el('div', { cls: 'job' }, el('small', { cls: q.failed ? 'bad' : 'dim', textContent: `${by(q.session) ? `${project(by(q.session).project)?.name ?? ''} · ${label(by(q.session))}` : ''} ${q.failed ?? (q.at ? `${stamp(q.at)} に送信` : '手が空き次第送信')}${q.by ? `（${q.by}）` : ''}` }),
-      el('span', {}, q.failed && ib('redo', 'もう一度', run(() => command({ do: 'retry', n: q.n }))), ib('name', '取り消して編集', run(() => edit(q)))), el('p', { textContent: q.text }))),
+    return [...queue.map(q => el('div', { cls: 'job' }, el('small', { cls: q.failed ? 'bad' : 'dim', textContent: `${by(q.session) ? `${project(by(q.session).project)?.name ?? ''} · ${label(by(q.session))}` : ''} ${q.failed ?? goes(q)}${q.by ? `（${q.by}）` : ''}` }),
+      el('span', {}, ...q.sending ? [] : [q.failed ? ib('redo', 'もう一度', run(() => command({ do: 'retry', n: q.n }))) : !q.now && ib('now', 'すぐ送る', run(() => command({ do: 'hurry', n: q.n }))), ib('name', '取り消して編集', run(() => edit(q)))]), el('p', { textContent: q.text }))),
     ...shares.length ? [el('h3', { textContent: '自分の端末に公開中の画面' })] : [], ...shares.map(s => el('div', { cls: 'job' }, el('a', { textContent: `localhost:${s.port}`, href: s.url, target: '_blank', rel: 'noopener noreferrer' }), ib('x', '公開を止める', run(() => command({ do: 'unshare', at: s.at })))))]
   }
   // Back into the box it was written in, below what may be there already.
   async function edit(q) {
     await command({ do: 'unqueue', n: q.n })
     const d = later(q.session), t = q.at && new Date(q.at * 1000 - new Date().getTimezoneOffset() * 60000)
-    keepLater(q.session, { text: d.text ? `${d.text}\n${q.text}` : q.text, when: q.at * 1000 > Date.now() ? 'at' : 'now', at: t ? t.toISOString().slice(0, 16) : '' })
+    keepLater(q.session, { text: d.text ? `${d.text}\n${q.text}` : q.text, when: q.at * 1000 > Date.now() ? 'at' : q.now ? 'soon' : 'now', at: t ? t.toISOString().slice(0, 16) : '' })
     show(q.session); go('予約'); body.querySelector('textarea')?.focus()
   }
   const later = id => JSON.parse(localStorage[`later${id}`] ?? '{}'), keepLater = (id, d) => { d.text ? localStorage[`later${id}`] = JSON.stringify(d) : delete localStorage[`later${id}`] }
   VIEWS.予約 = () => {
     token++
     const s = focused(), list = el('div'), t = el('textarea', { rows: 3, placeholder: '送る内容', ariaLabel: '送る内容' }), at = el('input', { type: 'datetime-local', ariaLabel: '時刻', hidden: true })
-    const w = el('select', { ariaLabel: '送る時', onchange: () => { at.hidden = w.value !== 'at' } }, ...[['now', '手が空いたら'], ['limit', '使用制限が解けたら'], ['at', '時刻を指定']].map(([v, x]) => el('option', { value: v, textContent: x })))
+    const w = el('select', { ariaLabel: '送る時', onchange: () => { at.hidden = w.value !== 'at' } }, ...[['now', '手が空いたら'], ['soon', 'すぐ（作業は止めない）'], ['limit', '使用制限が解けたら'], ['at', '時刻を指定']].map(([v, x]) => el('option', { value: v, textContent: x })))
     const d = s ? later(s.id) : {}, keep = () => keepLater(s.id, { text: t.value, when: w.value, at: at.value })
     if (d.text) { t.value = d.text; w.value = d.when; at.value = d.at; at.hidden = d.when !== 'at' }
     body.replaceChildren(...s && s.kind !== 'shell' ? [el('form', { oninput: keep, cls: 'later', onsubmit: run(async e => {
       e.preventDefault()
-      await command({ do: 'queue', id: s.id, text: t.value, after_limit: w.value === 'limit', at: w.value === 'at' ? Math.floor(new Date(at.value) / 1000) : null })
+      await command({ do: 'queue', id: s.id, text: t.value, now: w.value === 'soon', after_limit: w.value === 'limit', at: w.value === 'at' ? Math.floor(new Date(at.value) / 1000) : null })
       t.value = ''; keep()
     }) }, el('small', { textContent: `${label(s)} に送る` }), t, w, at, el('button', { cls: 'go', textContent: '予約する' }))] : [el('p', { cls: 'none', textContent: 'AIのセッションを選ぶと、送る内容を予約できます' })], list)
     jobs.box = list; list.replaceChildren(...jobs())
@@ -289,7 +298,7 @@ export default function ({ $, el, icon, ib, kind, copy, api, run, KIND, project,
     read: h => go('会話', () => talk(h.kind, h.id, [el('div', { cls: 'top' }, kind(h.kind), el('span', { cls: 'cut', textContent: h.title }))])),
     // The conversation follows the session in view and its turns.
     changed() {
-      const { queue, shares, quota } = live(), data = JSON.stringify([queue, shares, quota])
+      const { queue, shares, quota } = live(), data = JSON.stringify([queue, shares, quota, queue.map(goes)])
       if (!box.hidden && data !== changed.data) {
         changed.data = data
         if (tab === '使用量') meters.box?.replaceChildren(...meters())
