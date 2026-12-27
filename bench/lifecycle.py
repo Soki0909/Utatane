@@ -13,6 +13,7 @@ from pathlib import Path
 import aiohttp
 import psutil
 from agents import BASE, PORT, ROOT, Pane, ready
+import core
 from core import check, mem
 
 ASK = "Which word did I ask you to remember? Reply with only that word reversed."
@@ -127,3 +128,4 @@ async def main():
 
 
 asyncio.run(main())
+sys.exit(0 if core.OK else 1)

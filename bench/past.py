@@ -13,6 +13,7 @@ import tempfile
 
 import aiohttp
 from agents import Pane, ready
+import core
 from core import ROOT, check
 
 PORT = 18815
@@ -72,3 +73,4 @@ async def main():
 
 if __name__ == "__main__":
     asyncio.run(main())
+    sys.exit(0 if core.OK else 1)
