@@ -249,8 +249,10 @@ export default function ({ $, el, icon, ib, kind, copy, api, run, KIND, project,
     return s.kind === 'agy' && !s.hosted || /^[/!]/.test(q.text) ? '作業の途中では渡せないため、手が空き次第送信' : '作業の区切りで送信'
   }
   function jobs() {
-    const { queue, shares } = live()
-    return [...queue.map(q => el('div', { cls: 'job' }, el('small', { cls: q.failed ? 'bad' : 'dim', textContent: `${by(q.session) ? `${project(by(q.session).project)?.name ?? ''} · ${label(by(q.session))}` : ''} ${q.failed ?? goes(q)}${q.by ? `（${q.by}）` : ''}` }),
+    const { queue, shares, wishes } = live()
+    return [...wishes.length ? [el('h3', { textContent: `開始待ち ${wishes.length}件` })] : [], ...wishes.map((w, i) => el('div', { cls: 'job' }, el('small', { cls: 'dim', textContent: `${i + 1}番目 · ${project(w.project)?.name ?? ''} · ${KIND[w.kind]}${w.starting ? ' · 始めています' : ''}（${by(w.by) ? label(by(w.by)) : `#${w.by}`} から）` }),
+      el('span', {}, !w.starting && ib('x', '開始を取り消す', run(() => command({ do: 'dismiss', n: w.n })))), el('p', { textContent: w.task }))),
+    ...wishes.length && queue.length ? [el('h3', { textContent: '送る文' })] : [], ...queue.map(q => el('div', { cls: 'job' }, el('small', { cls: q.failed ? 'bad' : 'dim', textContent: `${by(q.session) ? `${project(by(q.session).project)?.name ?? ''} · ${label(by(q.session))}` : ''} ${q.failed ?? goes(q)}${q.by ? `（${q.by}）` : ''}` }),
       el('span', {}, ...q.sending ? [] : [q.failed ? ib('redo', 'もう一度', run(() => command({ do: 'retry', n: q.n }))) : !q.now && ib('now', 'すぐ送る', run(() => command({ do: 'hurry', n: q.n }))), ib('name', '取り消して編集', run(() => edit(q)))]), el('p', { textContent: q.text }))),
     ...shares.length ? [el('h3', { textContent: '自分の端末に公開中の画面' })] : [], ...shares.map(s => el('div', { cls: 'job' }, el('a', { textContent: `localhost:${s.port}`, href: s.url, target: '_blank', rel: 'noopener noreferrer' }), ib('x', '公開を止める', run(() => command({ do: 'unshare', at: s.at })))))]
   }
@@ -298,7 +300,7 @@ export default function ({ $, el, icon, ib, kind, copy, api, run, KIND, project,
     read: h => go('会話', () => talk(h.kind, h.id, [el('div', { cls: 'top' }, kind(h.kind), el('span', { cls: 'cut', textContent: h.title }))])),
     // The conversation follows the session in view and its turns.
     changed() {
-      const { queue, shares, quota } = live(), data = JSON.stringify([queue, shares, quota, queue.map(goes)])
+      const { queue, shares, quota, wishes } = live(), data = JSON.stringify([queue, shares, quota, wishes, queue.map(goes)])
       if (!box.hidden && data !== changed.data) {
         changed.data = data
         if (tab === '使用量') meters.box?.replaceChildren(...meters())

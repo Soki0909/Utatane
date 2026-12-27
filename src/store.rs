@@ -1,7 +1,7 @@
 //! The state every screen shows, what of it survives a restart, and the few
 //! commands that change it.
 use crate::session::{Doing, Happened, Home, Info, Kind, Saved, Session, State};
-use crate::tools::{Desk, Share};
+use crate::tools::{Desk, Share, Wish};
 use crate::{codex, mcp, queue::Queued, quota::Quota, push::Push, talk::Past};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -37,6 +37,8 @@ pub struct Kept {
     pub queue: Vec<Queued>,
     pub quota: HashMap<Kind, Quota>,
     pub shares: Vec<Share>,
+    pub hired: Vec<u32>,
+    pub wishes: Vec<Wish>,
     pub marks: Marks,
     /// Where agy may be started without a screen.
     pub trusted: BTreeSet<PathBuf>,
@@ -88,6 +90,8 @@ pub struct Shown {
     /// Always empty. A page left open since an older version still reads it.
     requests: [(); 0],
     shares: Vec<Share>,
+    /// What agents asked to start and waits for a place.
+    wishes: Vec<Wish>,
 }
 
 pub struct App {
@@ -137,16 +141,25 @@ impl App {
         let projects = self.projects.lock().unwrap().clone();
         let sessions = self.sessions.lock().unwrap().values().map(|s| s.info()).collect();
         let shares = self.desk.shares.lock().unwrap().clone();
-        Shown { projects, sessions, requests: [], shares, queue: self.queue.lock().unwrap().clone(), quota: self.quota.lock().unwrap().clone() }
+        // Sent whole at every change, so only the beginning of a long task.
+        let wishes = self.desk.wishes.lock().unwrap().iter().map(|w| Wish { task: w.task.chars().take(1000).collect(), ..w.clone() }).collect();
+        Shown { projects, sessions, requests: [], shares, wishes, queue: self.queue.lock().unwrap().clone(), quota: self.quota.lock().unwrap().clone() }
     }
 
     fn kept(&self) -> Kept {
+        // Together, for a wish becomes a message; and before the sessions, so that no
+        // message is without its own.
+        let (wishes, queue) = {
+            let w = self.desk.wishes.lock().unwrap();
+            (w.clone(), self.queue.lock().unwrap().clone())
+        };
+        let hired = self.desk.hired.lock().unwrap().clone();
         let sessions = self.sessions.lock().unwrap().values().filter_map(|s| s.saved()).collect();
         let projects = self.projects.lock().unwrap().clone();
         let next = *self.next.lock().unwrap();
         let closed = self.closed.lock().unwrap().clone();
         let shares = self.desk.shares.lock().unwrap().clone();
-        Kept { next, projects, sessions, closed, shares, trusted: self.home.trusted.lock().unwrap().clone(), marks: self.marks.lock().unwrap().clone(), queue: self.queue.lock().unwrap().clone(), quota: self.quota.lock().unwrap().clone() }
+        Kept { next, projects, sessions, closed, shares, hired, wishes, queue, trusted: self.home.trusted.lock().unwrap().clone(), marks: self.marks.lock().unwrap().clone(), quota: self.quota.lock().unwrap().clone() }
     }
 
     /// The Project holding this folder, or a new one.
@@ -217,6 +230,8 @@ pub enum Command {
     /// One that waits goes now instead.
     Hurry { n: u32 },
     Retry { n: u32 },
+    /// A session that waits to start. Who asked is told.
+    Dismiss { n: u32 },
     Unshare { at: u16 },
     /// Takes over from another program: open conversations, closed ones, limits.
     Import {
@@ -326,6 +341,7 @@ pub async fn run(app: &Arc<App>, c: Command) -> Result<(), String> {
         Command::Unqueue { n } => crate::queue::take_back(app, n)?,
         Command::Hurry { n } => crate::queue::hurry(app, n)?,
         Command::Retry { n } => crate::queue::retry(app, n),
+        Command::Dismiss { n } => crate::tools::dismiss(app, n)?,
         Command::Unshare { at } => crate::tools::unshare(app, |s| s.at == at).await,
         Command::Answer { id, ask, allow } => {
             let s = app.session(id).ok_or("no such session")?;

@@ -12,6 +12,7 @@ from pathlib import Path
 import aiohttp
 import psutil
 from core import check, mem
+import core
 
 ROOT = Path(__file__).resolve().parent.parent
 PORT = 18812
@@ -95,3 +96,4 @@ async def main():
 
 
 asyncio.run(main())
+sys.exit(0 if core.OK else 1)

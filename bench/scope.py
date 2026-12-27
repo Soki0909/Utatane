@@ -15,6 +15,7 @@ CHECKS = {
     "antigravity": "python bench/agy_fake.py",
     "startup": "python bench/startup.py",
     "now": "python bench/now.py",
+    "hire": "python bench/hire.py",
     "installer": "pwsh -NoProfile -File bench/install.ps1",
     "budget": "python bench/budget.py",
 }
@@ -32,7 +33,8 @@ PLACES = [
     (r"bench/(mcp|fake_mcp)\.py", {"mcp"}),
     (r"bench/agy_fake\.py", {"antigravity"}),
     (r"bench/startup\.py", {"startup"}),
-    (r"bench/(now|fake_claude)\.py", {"now"}),
+    (r"bench/(now|fake_claude)\.py", {"now", "hire"}),
+    (r"bench/hire\.py", {"hire"}),
     (r"bench/fake_codex\.py", {"startup", "now"}),
     (r"bench/(budget|window_budget)\.py", {"budget"}),
     (r"install\.(ps1|cmd)|bench/install\.ps1", {"installer"}),

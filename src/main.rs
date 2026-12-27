@@ -146,7 +146,7 @@ async fn main() {
         sending: Default::default(),
         quota: kept.quota.into(),
         asking_agy: Default::default(),
-        desk: tools::Desk::new(kept.shares),
+        desk: tools::Desk::new(kept.shares, kept.hired, kept.wishes),
         low_mb,
         asked: Default::default(),
         cpu: Default::default(),

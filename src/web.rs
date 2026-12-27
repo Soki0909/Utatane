@@ -317,6 +317,9 @@ pub struct New {
     /// Although another agy is at work.
     #[serde(default)]
     pub beside: bool,
+    /// Set aside for it before.
+    #[serde(skip)]
+    pub id: Option<u32>,
     /// Its first message starts it, once no other agy is at work.
     #[serde(skip)]
     pub later: bool,
@@ -371,7 +374,7 @@ pub async fn open(app: &Arc<App>, n: New) -> Result<Info, (StatusCode, String)> 
     }
     let known = n.conversation.clone();
     let project = n.project.unwrap_or_else(|| app.project_for(&cwd));
-    let id = app.fresh_id();
+    let id = n.id.unwrap_or_else(|| app.fresh_id());
     let address = codex_address(app, n.kind).await.map_err(broken)?;
     let naming = match n.kind {
         Kind::Codex => Some(app.codex.naming.clone().lock_owned().await),

@@ -155,6 +155,12 @@ async fn begin(app: &Arc<App>, s: &Arc<Session>, q: &Queued, open: bool) -> Resu
         t.close().await;
         let never = failed.as_ref().is_some_and(|_| t.began.is_some());
         s.unhost(failed.is_some() && !never);
+        // One that came as the work ended was never passed on.
+        while let Ok(say) = t.heard.try_recv() {
+            if let Say::More(_, took) = say {
+                let _ = took.send(Took::Later);
+            }
+        }
         match (failed, t.began.take()) {
             // `send` opens the screen again.
             (Some(e), Some(b)) => drop(b.send(Err(e))),

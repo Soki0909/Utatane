@@ -193,6 +193,9 @@ pub async fn work(app: Arc<App>) {
         tokio::time::sleep(Duration::from_secs(1)).await;
         let all: Vec<_> = app.sessions.lock().unwrap().values().cloned().collect();
         all.iter().for_each(|s| s.look_for_question());
+        if !app.desk.wishes.lock().unwrap().is_empty() {
+            tokio::spawn(crate::tools::hire_next(app.clone()));
+        }
         let now = quota::now();
         let mut first: Vec<Queued> = vec![];
         for q in app.queue.lock().unwrap().iter().filter(|q| q.failed.is_none() && q.at.is_none_or(|t| t <= now)) {

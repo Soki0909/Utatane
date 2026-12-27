@@ -7,6 +7,7 @@ What it is told: `steps N` works for N steps of a second each; `asks` works and 
 """
 import ctypes
 import json
+import msvcrt
 import os
 import re
 import sys
@@ -23,6 +24,15 @@ state = {"working": False, "question": False, "queue": [], "text": "", "mode": "
 
 def log(what, **more):
     with lock, open(LOG, "a", encoding="utf-8") as f:
+        # Several of us write it, and appending at one moment loses a line. Far past the end,
+        # so that who reads it is not held up.
+        while True:
+            os.lseek(f.fileno(), 1 << 30, 0)
+            try:
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                break
+            except OSError:
+                time.sleep(0.005)
         f.write(json.dumps({"what": what, "session": E["UTATANE_SESSION"], **more}) + "\n")
 
 

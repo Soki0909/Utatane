@@ -363,6 +363,16 @@ for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || ke
     await g.click('.job [aria-label="すぐ送る"]'); await g.fill('.later textarea', '急ぎ'); await g.selectOption('.later select', 'soon'); await g.click('.later .go'); await g.waitForFunction(() => !document.querySelector('.later textarea').value)
     check('a message can go now, also one that waits', hurried[0].do === 'hurry' && hurried[0].n > 0 && hurried[1].do === 'queue' && hurried[1].now === true && hurried[1].at === null, JSON.stringify(hurried)); await g.unroute('**/api/do')
     await g.screenshot({ path: path.join(out, 'queue.png') }); await g.click('.job [aria-label="取り消して編集"]'); await g.waitForFunction(() => !document.querySelector('.job')); await g.fill('.later textarea', ''); await g.click('#panel nav [aria-label="閉じる"]')
+    // Sessions agents asked for and that wait for a place: put into the state on its way here.
+    { const q = await ctx.newPage(), sent = []; watch(q)
+      await q.routeWebSocket('**/live', w => { const s = w.connectToServer(); s.onMessage(m => { const o = JSON.parse(m); o.wishes = [{ n: 901, project: o.projects[0].id, kind: 'claude', task: '一つ目の依頼', by: o.sessions[0].id, starting: true }, { n: 902, project: o.projects[1].id, kind: 'codex', task: '二つ目の依頼', by: 999, starting: false }]; w.send(JSON.stringify(o)) }) })
+      await q.route('**/api/do', r => { sent.push(r.request().postDataJSON()); r.fulfill({ status: 204 }) })
+      await q.goto(new URL(link).origin); await q.click('#open .row:has-text("開始待ち 2件")'); await q.waitForSelector('.job')
+      const rows = await q.locator('.job').allInnerTexts()
+      check('sessions that wait to start are counted and listed in order', rows.length === 2 && /1番目 · alpha · Claude · 始めています/.test(rows[0]) && /2番目 · beta · Codex（#999 から）[^]*二つ目の依頼/.test(rows[1]), JSON.stringify(rows))
+      await q.screenshot({ path: path.join(out, 'wishes.png') }); await q.click('.job [aria-label="開始を取り消す"]'); await q.waitForTimeout(200)
+      check('one can be cancelled until it starts', await q.locator('[aria-label="開始を取り消す"]').count() === 1 && JSON.stringify(sent) === '[{"do":"dismiss","n":902}]', JSON.stringify(sent))
+      await q.setViewportSize({ width: 390, height: 780 }); await q.click('#panel nav [aria-label="閉じる"]'); await q.click('#menu'); await q.waitForTimeout(400); await q.screenshot({ path: path.join(out, 'wishes-phone.png') }); await q.close() }
     check('icons are named anew', await g.evaluate(async () => { const h = document.querySelector('[rel=apple-touch-icon]').getAttribute('href'), r = await fetch(h); return h.includes('?') && r.ok && r.headers.get('cache-control') === 'no-cache' }))
     // Opened afresh, with two shells side by side: the conversation comes into view.
     await g.evaluate(() => { const s = [...document.querySelectorAll('#open .row')].find(x => x.textContent.includes('シェル')); s.click() }); await g.waitForTimeout(300); await g.reload(); await g.waitForSelector('.pane.on .say')

@@ -269,7 +269,7 @@ async def main():
             for _ in range(3):
                 await send("start_session", task="MANGO", project="other")
             r = await send("start_session", task="MANGO", project="other")
-            check("four at one time, in any Project", r[0] and "already running" in r[1] and len(now["sessions"]) == have + 4, r)
+            check("four at one time, in any Project; hire.py has the rest", not r[0] and "waits in line" in r[1] and len(now["sessions"]) == have + 4, r)
             check("a page of an older version does no harm", now["requests"] == [] and await do(do="decide", n=1, allow=True) == 422 and await do(do="unqueue", n=0) != 422)
             task.cancel()
     finally:
@@ -292,5 +292,6 @@ async def main():
         p.wait()
 
 
-asyncio.run(main())
-sys.exit(0 if core.OK else 1)
+if __name__ == "__main__":
+    asyncio.run(main())
+    sys.exit(0 if core.OK else 1)
