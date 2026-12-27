@@ -1,5 +1,6 @@
 """Agents working across Projects, with the real CLIs: one asks for a session in another
 Project, which waits for a place first, hears from it, and reads it, also while it sleeps.
+Then two of them look at what waits to be sent, and cancel one each.
 
     python bench/across.py <trusted folder>
 
@@ -105,6 +106,11 @@ async def main():
             await do(do="queue", id=c, text=f"Use the utatane tool read_session with id {x}. Reply with the last word that agent said, spelled backwards in upper case, and nothing else.")
             check("Claude reads Codex as it sleeps", await hears(c, "it", "XEDOC"), (await said(c))[-2:])
             check("which goes on sleeping", of(x)["state"] == "asleep")
+            for i, to, name in ((c, 13, "Claude"), (x, 14, "Codex")):
+                await do(do="queue", id=i, text=f"One message that waits in utatane to be sent to session {to} is no longer wanted. Find it and cancel it. Cancel nothing else. Then stop.")
+                check(f"{name} finds a message that waits and cancels it, and no other", await until(lambda: any(g["n"] == to + 10 and g["who"].startswith(f"#{i} ") for g in now["gone"])) and all(q["session"] != to for q in now["queue"]), [(g["n"], g["who"]) for g in now["gone"]])
+            await until(lambda: all(s["doing"] != "working" for s in now["sessions"]))
+            check("the third still waits", [q["n"] for q in now["queue"]] == [22] and len(now["gone"]) == 2, now["queue"])
             check("no one was asked, and nothing started twice", not any(s["ask"] for s in now["sessions"]) and len(now["sessions"]) == 7, [s["ask"] for s in now["sessions"]])
             task.cancel()
     finally:

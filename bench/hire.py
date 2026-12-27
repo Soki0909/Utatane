@@ -1,5 +1,6 @@
 """Sessions that agents ask for past the limit: they wait in line, start once by themselves,
-outlive a restart, and who asked is told once. Uses a stand-in for Claude, so it costs
+outlive a restart, and who asked is told once. And the messages that wait: agents and the
+user list them, cancel them and put them back. Uses a stand-in for Claude, so it costs
 nothing. Needs aiohttp, and rustc for the stand-in.
 
     python bench/hire.py
@@ -85,9 +86,11 @@ async def main():
             await asyncio.sleep(0.05)
         return False
 
-    async def ask(task, **more):
+    ask = lambda task, **more: call("start_session", task=task, **more)
+
+    async def call(name, **given):
         me = [e for e in log("start") if e["session"] == str(boss)][-1]
-        m = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "start_session", "arguments": {"task": task, **more}}}
+        m = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": given}}
         head = {"Authorization": "Bearer " + "t" * 40, "X-Utatane-Session": str(boss), "X-Utatane-Key": me["key"]}
         async with aiohttp.request("POST", BASE + "/mcp/utatane", json=m, headers=head) as r:
             b = (await r.json())["result"]
@@ -160,10 +163,78 @@ async def main():
         was = len(kept["sessions"])
         check("one begun before the end goes on as the same session", await until(lambda: len(ran("HALF")) == 1) and ran("HALF")[0]["session"] == str(half) and len(ids()) == was and not now["wishes"], ran("HALF"))
         check("and is told of", await until(lambda: len(told("HALF")) == 1))
-    del kept["wishes"], kept["hired"]
+    del kept["wishes"], kept["hired"], kept["gone"]
     file.write_text(json.dumps(kept), encoding="utf-8")
     async with Core("--low-mb", "0") as c:
         check("a list of an older version is read", len(ids()) == was and now["wishes"] == [])
+
+    print("messages that wait")
+    waits, undone = (lambda: [q["text"] for q in now["queue"]]), (lambda: [(g["text"], g["who"]) for g in now["gone"]])
+    num = lambda text: next(q["n"] for q in now["queue"] + now["gone"] if q["text"] == text)
+
+    async def wake(c):
+        """Whoever calls the tools has to run, with the key of this run."""
+        had = len(log("start"))
+        async with c.h.post(f"/api/s/{boss}/wake", json={}) as r:
+            assert r.status < 300, await r.text()
+        await until(lambda: len(log("start")) > had)
+
+    came = lambda text: [x for x in log("turn", text) if x["text"] == text]
+    async with Core("--low-mb", "0") as c:
+        far = next(s["id"] for s in now["sessions"] if s["project"] != next(b["project"] for b in now["sessions"] if b["id"] == boss))
+        day = int(time.time()) + 86400
+        async def later(i, t, at=day):
+            assert await c.do(do="queue", id=i, text=t, at=at) == 204
+            await until(lambda: t in waits())
+        await wake(c)
+        await later(boss, "MINE")
+        await later(far, "THEIRS " + "z" * 600)
+        n = num("THEIRS " + "z" * 600)
+        r = await call("resume_later", text="OWN", minutes=600)
+        await until(lambda: "OWN" in waits())
+        check("its own reminder names its number", f"message {num('OWN')}" in r[1], r)
+        r = await call("queued_messages")
+        seen = {x["message"]: x for x in map(json.loads, r[1].splitlines())}
+        check("an agent sees what waits for every session", len(seen) == 3 and (seen[n]["to"], seen[n]["project"], seen[n]["from"], seen[n]["failed"]) == (far, "other", "the user", None) and seen[num("OWN")]["from"] == "you" and seen[n]["when"] in ("in 1440 minutes", "in 1439 minutes"), r)
+        check("a long text is cut, and said to be", len(seen[n]["text"]) == 500 and seen[n]["cut"] and not seen[num("MINE")]["cut"])
+        r = await call("queued_messages", cancel=n)
+        check("it can cancel one of the user's", not r[0] and await until(lambda: len(waits()) == 2 and len(undone()) == 1) and undone()[0][1].startswith(f"#{boss} "), (r, undone()))
+        own = num("OWN")
+        r = await call("queued_messages", cancel=own)
+        check("its own needs no way back", not r[0] and await until(lambda: "OWN" not in waits()) and len(undone()) == 1, undone())
+        check("one that is gone, or no number, is refused", (await call("queued_messages", cancel=own))[0] and (await call("queued_messages", cancel="all"))[0] and waits() == ["MINE"])
+        await c.do(do="cancel", n=num("MINE"))
+        check("the user cancels one without editing it", await until(lambda: waits() == [] and ("MINE", None) in undone()))
+        check("the list says so when it is empty", (await call("queued_messages"))[1] == "No message waits.")
+        await asyncio.sleep(1)
+    async with Core("--low-mb", "0") as c:
+        check("both can still be put back after a restart", len(undone()) == 2 and waits() == [])
+        check("one is, as it was", await c.do(do="restore", n=n) == 204 and await until(lambda: len(waits()) == 1) and (now["queue"][0]["n"], now["queue"][0]["at"], now["queue"][0]["session"]) == (n, day, far), now["queue"])
+        check("and only once", await c.do(do="restore", n=n) == 409 and len(waits()) == 1)
+        await c.do(do="cancel", n=n)
+        await until(lambda: len(undone()) == 2)
+        check("the user can clear it away", await c.do(do="forget", n=n) == 204 and await until(lambda: len(undone()) == 1) and await c.do(do="restore", n=n) == 409)
+        await later(boss, "SOON", int(time.time()) + 5)
+        await c.do(do="cancel", n=num("SOON"))
+        await asyncio.sleep(9)
+        check("what is cancelled is not sent", not came("SOON"))
+        await c.do(do="restore", n=num("SOON"))
+        check("put back it is sent", await until(lambda: came("SOON")) and await until(lambda: "SOON" not in waits()))
+        await asyncio.sleep(3)
+        check("once", len(came("SOON")) == 1 and all(t != "SOON" for t, _ in undone()))
+        await until(lambda: next(s["doing"] for s in now["sessions"] if s["id"] == boss) == "idle")
+        await c.do(do="queue", id=boss, text="deaf work")
+        await until(lambda: came("deaf work"))
+        await c.do(do="queue", id=boss, text="HANDED", now=True)
+        ok = await until(lambda: any(q["sending"] and q["text"] == "HANDED" for q in now["queue"]))
+        k = num("HANDED")
+        r = await call("queued_messages", cancel=k)
+        check("one that is being handed over cannot be cancelled, by either", ok and r[0] and "渡し始めた" in r[1] and await c.do(do="cancel", n=k) == 409 and "HANDED" in waits(), r)
+        await later(far, "LEFT")
+        await c.do(do="cancel", n=num("LEFT"))
+        async with c.h.post(f"/api/s/{far}/close", json={}) as r:
+            assert r.status == 204
+        check("a closed session leaves none behind", await until(lambda: all(t != "LEFT" for t, _ in undone())))
     shutil.rmtree(tmp, ignore_errors=True)
 
 
