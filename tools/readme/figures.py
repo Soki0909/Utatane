@@ -101,7 +101,7 @@ def entry(num, name, i):
         return page(st, W, H, rect(0, H - 5, W, 5, c['perch']), nw.at(0, 27 if small else 35, c['num']), lab.at(0, 50, c['ink']) if small else lab.at(nw.w + 12, 35, c['ink']), b)
     return draw
 for i, s in enumerate(SECTIONS): fig(f'toc-{i + 1:02}', f'{i + 1:02} {s[1]}', width='49%', href=f'#{s[0]}')(entry(f'{i + 1:02}', s[1], i))
-fig('toc-10', '文字だけの README', width='49%', href='README-text.md')(entry('10', '文字だけで読む', 10))
+fig('toc-10', 'README-text.md', width='49%', href='README-text.md')(entry('10', 'README-text.md', 10))
 
 # ---- buttons and sub headings: one size for every width
 BUTTONS = [('go', '使ってみる', '#quickstart', 'down', 1), ('tailscale', 'Tailscale', 'https://tailscale.com/', 'out', 0), ('budget', '重さの上限と記録', 'docs/BUDGET.md', 'right', 0),

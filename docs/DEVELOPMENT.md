@@ -58,7 +58,7 @@
 
 ## README の図
 
-図は `tools/readme` が描き、`docs/readme` に SVG で置く。SVG は手で直さない。文章だけの版は `README-text.md` で、`README.md` を直したら合わせて直す。
+図は `tools/readme` が描き、`docs/readme` に SVG で置く。SVG は手で直さない。`README.md` を直したら、`README-text.md` も合わせて直す。
 
 - 世界観はアイコンから取った。翼が `>`、止まり木が `_`。琥珀は止まり木と明かり、灯った窓 1 つが 1 MB。ライトは昼、ダークは夜。
 - `scenes.py` の台本に、鳥が何をするかを書く。1 つの図は 1 つの長さで繰り返し、始まりの姿に戻る。最初のコマが、動きを減らす設定の人に見せる静止画になる。

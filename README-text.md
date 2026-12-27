@@ -6,7 +6,7 @@
 
 **待っているエージェントは、うたた寝させておく。**
 
-[絵で読む README](README.md)
+[README.md](README.md)
 
 </div>
 
