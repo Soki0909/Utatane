@@ -60,8 +60,10 @@ function dialog(title, fill) {
   if (!d.open) d.showModal()
 }
 $('dialog').onclick = e => { if (e.target === e.currentTarget) e.currentTarget.close() }
-const menu = (title, items) => dialog(title, close => [el('div', { cls: 'items' }, ...items.filter(Boolean).map(([i, t, f, cls]) =>
-  el('button', { cls, onclick: () => { close(); run(f)() } }, KIND[i] ? kind(i) : icon(i), el('span', { textContent: t }))))])
+// `first` may keep a press from going through.
+const choices = (items, first) => items.filter(Boolean).map(([i, t, f, cls]) =>
+  el('button', { cls, onclick: e => { if (first(e) !== false) run(f)() } }, KIND[i] ? kind(i) : icon(i), el('span', { textContent: t })))
+const menu = (title, items) => dialog(title, close => [el('div', { cls: 'items' }, ...choices(items, close))])
 const text = (title, value, done) => dialog(title, close => {
   const i = el('input', { value, ariaLabel: title })
   return [el('form', { onsubmit: e => { e.preventDefault(); close(); run(done)(i.value) } }, i, el('footer', {}, el('button', { type: 'button', textContent: 'やめる', onclick: close }), el('button', { cls: 'go', textContent: '決定' })))]
@@ -399,8 +401,8 @@ function bar() {
   const one = s && !$('panes').classList.contains('many'), d = one ? dot(s) : el('i')
   $('title').textContent = one ? `${project(s.project)?.name ?? ''} · ${label(s)}` : ''
   d.id = 'doing'; $('doing').replaceWith(d)
-  for (const b of ['more', 'right', 'below']) $(b).disabled = !s
-  $('last').disabled = !s?.conversation
+  $('beside').disabled = !s
+  for (const b of lasts) b.disabled = !s?.conversation
   $('nap').hidden = !one || !naps(s)
   const late = due(s), b = $('queued')
   b.hidden = !late
@@ -439,11 +441,14 @@ const starts = (id, then) => Object.entries(KIND).map(([kind, t]) => [kind, t, a
   say('起動しています…', 0)
   await boot('/s', { kind, project: id }, s => { say(''); if (!by(s.id)) S.sessions.push(s); then(s.id) })
 }])
-// Beside the session in view: another that is open, or a new one.
-function beside(d) {
+// Beside the session in view: another that is open, or a new one. To the right, unless told otherwise.
+function beside() {
+  let d = 'h'
   const s = by(focus), put = id => { if (leaves(layout).includes(s.id)) focus = s.id; split(d, id) }
-  menu(d === 'h' ? '右に並べる' : '下に並べる', [...S.sessions.filter(x => x.id !== s.id).map(x => [x.kind, `${project(x.project)?.name} · ${label(x)}`, () => put(x.id)]),
+  menu('並べる', [...S.sessions.filter(x => x.id !== s.id).map(x => [x.kind, `${project(x.project)?.name} · ${label(x)}`, () => put(x.id)]),
     ...starts(s.project, put).map(([k, t, f]) => [k, `新しい${t}`, f])])
+  const ways = [['h', 'right', '右に'], ['v', 'below', '下に']].map(([k, i, t]) => el('button', { ariaPressed: String(k === d), onclick: e => { d = k; for (const b of ways) b.ariaPressed = String(b === e.currentTarget) } }, icon(i), t))
+  $('dialog').firstChild.after(el('div', { cls: 'ways', role: 'group', ariaLabel: '向き' }, ...ways))
 }
 // Back from the end of the record to the last thing the agent said.
 async function answer(s) {
@@ -474,21 +479,23 @@ function projectMenu(p) {
     move('up', '上へ', -1), move('down', '下へ', 1), ['hide', '一覧から隠す', () => command({ do: 'hide_project', id: p.id, hidden: true })],
     ['out', '登録を外す', () => confirm(`${p.name} の登録を外しますか？`, 'フォルダと会話は消えません。', '外す', () => command({ do: 'remove_project', id: p.id })), 'danger']])
 }
-function sessionMenu(s) {
-  menu(label(s), [['name', '名前を変える', () => text('セッションの名前（空なら自動の題名）', label(s), name => command({ do: 'rename_session', id: s.id, name }))],
+// What the panel offers for the session in view, and a right click in the list for any.
+function acts(s) {
+  return [['name', '名前を変える', () => text('セッションの名前（空なら自動の題名）', label(s), name => command({ do: 'rename_session', id: s.id, name }))],
     s.state !== 'live' ? ['play', '再開', () => open(s.id, true)] : naps(s) && !panes.has(s.id) && ['doze', '休眠', () => nap(s.id)],
     s.conversation && ['archive', 'アーカイブ', () => {
       const go = () => api(`/s/${s.id}/archive`, {}), n = S.queue.filter(q => q.session === s.id).length
       if (s.state !== 'live' && !n) return go()
       return confirm(`${label(s)} をアーカイブしますか？`, `セッションを閉じます。作業中なら止まります。${n ? `予約${n}件は取り消されます。` : ''}会話は残ります。`, 'アーカイブ', go)
     }],
-    ['x', '閉じる', () => confirm(`${label(s)} を閉じますか？`, s.kind === 'shell' ? '実行中のコマンドも終わります。' : '作業中なら止まります。会話は一覧に残ります。', '閉じる', () => api(`/s/${s.id}/close`, {})), 'danger']])
+    ['x', '閉じる', () => confirm(`${label(s)} を閉じますか？`, s.kind === 'shell' ? '実行中のコマンドも終わります。' : '作業中なら止まります。会話は一覧に残ります。', '閉じる', () => api(`/s/${s.id}/close`, {})), 'danger']]
 }
+const sessionMenu = s => menu(label(s), acts(s))
 
 // ---- the panel, loaded when first wanted
 
 let panel
-const opened = async () => panel ??= (await import('/panel.js')).default({ $, el, icon, ib, kind, copy, api, run, KIND, project, state, phone, command, by, label, live: () => S, focused: () => by(focus), show })
+const opened = async () => panel ??= (await import('/panel.js')).default({ $, el, icon, ib, kind, copy, api, run, KIND, project, state, phone, command, by, label, acts: (s, first) => choices(acts(s), first), live: () => S, focused: () => by(focus), show })
 $('talk').onclick = run(async () => (await opened()).toggle())
 
 // ---- notifications
@@ -532,6 +539,10 @@ if (navigator.serviceWorker) navigator.serviceWorker.onmessage = e => { if (by(e
 
 const keys = { Esc: '\x1b', '⏎': '\r', Tab: '\t', '⇧Tab': '\x1b[Z', '^C': '\x03', '↑': '\x1b[A', '↓': '\x1b[B', '←': '\x1b[D', '→': '\x1b[C' }
 for (const [l, k] of Object.entries(keys)) $('keys').firstChild.append(el('button', { textContent: l, onclick: () => input(k) }))
+// The last answer, whole: in the bar above on a PC, on a phone where the thumb is.
+const lasts = [$('last'), ib('copy', '最後の回答をコピー')]
+for (const b of lasts) b.onclick = run(e => copy(answer(by(focus)), e.currentTarget))
+$('keys').prepend(lasts[1])
 // All the others, loaded when first wanted.
 let board
 $('keys').append(el('button', { textContent: 'その他', onclick: run(async () => (board ??= (await import('/keys.js')).default({ $, el, icon, input }))()) }))
@@ -567,12 +578,9 @@ $('pic').onclick = () => { const i = el('input', { type: 'file', accept: 'image/
 $('menu').onclick = () => { document.body.classList.toggle('open'); measure(); recall() }
 $('main').addEventListener('pointerdown', e => { if (!e.target.closest('#menu')) document.body.classList.remove('open') })
 $('queued').onclick = run(async () => (await opened()).go('予約'))
-$('last').onclick = run(e => copy(answer(by(focus)), e.currentTarget))
 $('nap').onclick = () => nap(focus)
-$('right').onclick = () => beside('h')
-$('below').onclick = () => beside('v')
+$('beside').onclick = beside
 $('add').onclick = () => pick()
-$('more').onclick = () => sessionMenu(by(focus))
 
 // Tells the core that a person is here, so it need not notify them.
 let here = 0
