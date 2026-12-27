@@ -266,10 +266,10 @@ async def main():
             check("a session starts there, once", not r[0] and await until(lambda: claude("turn", "MANGO")) and len(now["sessions"]) == have + 1 and len(claude("turn", "MANGO")) == 1, r)
             n = max(s["id"] for s in now["sessions"])
             check("in that Project, told who began it", of(n)["project"] == of(o)["project"] != of(c)["project"] and f"セッション #{c} からの依頼" in claude("turn", "MANGO")[0]["text"], of(n))
-            for _ in range(3):
-                await send("start_session", task="MANGO", project="other")
+            for _ in range(4):
+                await send("start_session", task="steps 600 LEMON", project="other")
             r = await send("start_session", task="MANGO", project="other")
-            check("four at one time, in any Project; hire.py has the rest", not r[0] and "waits in line" in r[1] and len(now["sessions"]) == have + 4, r)
+            check("four at work at one time, in any Project; hire.py has the rest", not r[0] and "waits in line" in r[1] and await until(lambda: len(now["sessions"]) == have + 5), r)
             check("a page of an older version does no harm", now["requests"] == [] and await do(do="decide", n=1, allow=True) == 422 and await do(do="unqueue", n=0) != 422)
             task.cancel()
     finally:

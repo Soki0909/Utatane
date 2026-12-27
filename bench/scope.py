@@ -28,7 +28,7 @@ PLACES = [
     (r"(docs|licenses|tools)/.*|[^/]+\.md|LICENSE|github-readme-svg\.config\.json|\.gitignore", set()),
     (r"\.github/(pull_request_template\.md|ISSUE_TEMPLATE/.*|workflows/release\.yml)", set()),
     # These need the real agents or a person, so they run on the PC.
-    (r"bench/(across|agents|agy|asks|choose|lifecycle|look|now_live|past|push|resume|trust|window|work)\.py|bench/shots\.cjs", set()),
+    (r"bench/(across|agents|agy|asks|choose|lifecycle|look|now_live|past|places|push|resume|trust|window|work)\.py|bench/shots\.cjs", set()),
     (r"bench/ui\.cjs", {"page"}),
     (r"bench/(mcp|fake_mcp)\.py", {"mcp"}),
     (r"bench/agy_fake\.py", {"antigravity"}),

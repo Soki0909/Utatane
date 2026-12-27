@@ -438,6 +438,23 @@ impl Session {
         self.inner.lock().unwrap().untouched
     }
 
+    /// Did what it was asked, and is quiet at an empty prompt or one the user writes in.
+    /// Not one whose first message is still to come, nor one an error or a limit stopped.
+    pub fn is_done(&self) -> bool {
+        let i = self.inner.lock().unwrap();
+        i.state == State::Live
+            && i.ready
+            && i.spoken
+            && !i.broke_off
+            && i.hosted.is_none()
+            && i.ask.is_none()
+            && i.asking.is_none()
+            && i.background == 0
+            && matches!(i.doing, Doing::Idle | Doing::Unknown)
+            // It may go on by itself, or have been told something it does not show yet.
+            && i.last_output.elapsed().as_secs() >= 3
+    }
+
     /// An update would cut into something: a turn, a question, or text not sent.
     /// Says which.
     pub fn busy(&self) -> Option<&'static str> {
