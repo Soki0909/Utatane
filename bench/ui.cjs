@@ -405,10 +405,28 @@ for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || ke
       await h.goto(link); await h.waitForSelector('.pane'); await h.evaluate(() => { const s = [...document.querySelectorAll('#open .row')].find(x => x.textContent.includes('alpha') && x.textContent.includes('シェル')); s.click() }); await h.waitForSelector('.pane .xterm-rows'); await h.waitForTimeout(800)
       const more = h.locator('#keys button:has-text("その他")'), box = await more.boundingBox()
       check(`${width}: the way to all keys is in view, and nothing of them loaded`, box.x >= 0 && box.x + box.width <= width && box.height >= 44 && !loaded.includes('/keys.js') && await h.locator('#kbd').count() === 0); await h.screenshot({ path: path.join(out, `keys-${width}-closed.png`) })
+      // Moved from end to end, a key may be cut off beside it but never lies beneath.
+      const row = await h.evaluate(() => {
+        const all = [...document.querySelectorAll('#keys button')], last = all.at(-1), keys = all.slice(0, -1), moves = keys[0].parentElement, still = last.getBoundingClientRect().x, end = moves.scrollWidth - moves.clientWidth, whole = new Set(), bad = []
+        for (let x = 0; ; x = Math.min(x + 7, end)) {
+          moves.scrollLeft = x; const m = moves.getBoundingClientRect(), l = last.getBoundingClientRect()
+          if (l.x !== still || m.right > l.x) bad.push(`${x}: moved`)
+          for (let i = Math.ceil(l.x) + 1; i < l.right - 1; i += 4) if (document.elementFromPoint(i, l.y + 22) !== last) bad.push(`${x}: covered at ${i}`)
+          for (const k of keys) {
+            const r = k.getBoundingClientRect(), from = Math.max(r.x, m.x), to = Math.min(r.right, m.right)
+            if (r.x >= m.x - 1 && r.right <= m.right + 1) whole.add(k.textContent)
+            if (to - from > 4 && [from + 2, to - 2].some(i => document.elementFromPoint(i, r.y + 22) !== k)) bad.push(`${x}: ${k.textContent}`)
+          }
+          if (x >= end) break
+        }
+        return { bad, end, whole: whole.size, of: keys.length, tall: document.querySelector('#keys').offsetHeight }
+      })
+      check(`${width}: it covers no other key, wherever they are moved`, !row.bad.length && row.end > 0 && row.whole === 9 && row.of === 9 && row.tall === 52, JSON.stringify(row)); await h.screenshot({ path: path.join(out, `keys-${width}-end.png`) })
+      got.length = 0; await h.tap('#keys button:has-text("→")'); await h.waitForTimeout(100); check('and the last of them can be hit', got.splice(0).join('|') === '\x1b[C')
       await h.fill('#text', '書きかけ'); await more.tap(); await h.waitForSelector('#kbd >> visible=true'); await h.waitForTimeout(400); got.length = 0
       const tap = k => h.tap(`#kbd [data-key=${JSON.stringify(k)}]`), sends = async (...k) => { for (const x of k) await tap(x); return got.splice(0).join('|') }
       const sizes = await h.$$eval('#kbd button', b => b.map(x => [x.offsetWidth, x.offsetHeight, x.scrollWidth > x.offsetWidth, x.getBoundingClientRect().right])), term = await h.locator('.pane .term').boundingBox()
-      check(`${width}: each can be hit, and the terminal stays in view`, sizes.every(([w, y, over, right]) => w >= 30 && y >= 44 && !over && right <= width) && term.height >= 270 && await h.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.body.scrollHeight <= innerHeight) && !await h.locator('#send').isVisible(), `${Math.min(...sizes.map(s => s[0]))} × ${Math.min(...sizes.map(s => s[1]))}, ${term.height}`)
+      check(`${width}: each can be hit, and the terminal stays in view`, sizes.every(([w, y, over, right]) => w >= 30 && y >= 44 && !over && right <= width) && term.height >= 270 && await h.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.body.scrollHeight <= innerHeight) && !await h.locator('#send').isVisible() && !await h.locator('#keys').isVisible(), `${Math.min(...sizes.map(s => s[0]))} × ${Math.min(...sizes.map(s => s[1]))}, ${term.height}`)
       await h.screenshot({ path: path.join(out, `keys-${width}.png`) }); await tap('Shift'); await h.screenshot({ path: path.join(out, `keys-${width}-shift.png`) }); await tap('Shift'); await tap('Fn'); await h.screenshot({ path: path.join(out, `keys-${width}-fn.png`) })
       check(`${width}: so do the names under Fn`, await h.$$eval('#kbd button', b => b.every(x => x.scrollWidth <= x.offsetWidth))); await tap('Fn')
       if (width === 390) { await h.setViewportSize({ width: 740, height: 360 }); await h.waitForTimeout(300); await h.screenshot({ path: path.join(out, 'keys-wide.png') }); check('on its side a phone still shows the terminal', (await h.locator('.pane .term').boundingBox()).height >= 80); await c.close(); continue }
@@ -446,7 +464,7 @@ for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || ke
       await tap('Close'); check('closing it brings back the draft', !await h.locator('#kbd').isVisible() && await h.inputValue('#text') === '書きかけ' && await more.isVisible())
       await more.tap(); check('and it opens again, letting go of what was held', await h.locator('#kbd').isVisible() && await h.locator('#kbd [aria-pressed=true]').count() === 0 && loaded.filter(p => p === '/keys.js').length === 1); await c.close()
     }
-    check('a PC never loads them', !asked.some(u => u.endsWith('/keys.js'))) }
+    check('a PC never loads them, and has no row of keys', !asked.some(u => u.endsWith('/keys.js')) && !await g.locator('#keys').isVisible()) }
     // A message to one that sleeps goes by the queue, which wakes it.
     const sent = []; await p.route('**/api/do', r => { sent.push(r.request().postDataJSON()); return r.fulfill({ status: 204 }) })
     await p.tap('#menu'); await p.waitForTimeout(300); await p.tap('.project button:has-text("alpha")'); await p.tap('#list .row:has-text("ママレードの話")'); await p.waitForSelector('.pane .say'); await p.screenshot({ path: path.join(out, 'phone-asleep.png') })
