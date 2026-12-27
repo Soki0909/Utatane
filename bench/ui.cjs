@@ -268,13 +268,19 @@ for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || ke
     const nap = '[aria-label="休眠"]', id = JSON.parse((await api('/s', { kind: 'agy', cwd: roots[0] }))[1]).id, is = async () => (await g.evaluate(() => fetch('/api/s').then(r => r.json()))).find(s => s.id === id)
     const until = (k, v) => g.waitForFunction(([id, k, v]) => fetch('/api/s').then(r => r.json()).then(a => a.find(s => s.id === id)[k] === v), [id, k, v], { timeout: 9000, polling: 200 })
     const type = t => g.evaluate(([id, t]) => new Promise(r => { const ws = new WebSocket(`ws://${location.host}/ws/${id}`); ws.onopen = () => { ws.send(new TextEncoder().encode(t)); setTimeout(() => { ws.close(); r() }, 300) } }), [id, t])
-    const tell = async (e, doing) => { await type(`node -e "fetch(process.env.UTATANE_URL+'/event',{method:'POST',headers:{'content-type':'application/json','x-utatane-session':process.env.UTATANE_SESSION,authorization:'Bearer '+process.env.UTATANE_KEY},body:JSON.stringify({hookEventName:'${e}'})})"\r`); await until('doing', doing) }
+    const tell = async (e, doing, more = '') => { await type(`node -e "fetch(process.env.UTATANE_URL+'/event',{method:'POST',headers:{'content-type':'application/json','x-utatane-session':process.env.UTATANE_SESSION,authorization:'Bearer '+process.env.UTATANE_KEY},body:JSON.stringify({hookEventName:'${e}'${more}})})"\r`); await until('doing', doing) }
     const see = p => p.evaluate(id => { location.hash = id }, id).then(() => p.reload()).then(() => p.waitForSelector('.pane.on .xterm-rows'))
     const wakes = async () => { await g.waitForTimeout(1000); await api(`/s/${id}/wake`, {}); await until('state', 'live'); await g.waitForTimeout(800); await tell('Stop', 'idle') }
     const refused = async why => { await g.click(`.pane.on ${nap}`); await g.waitForFunction(w => document.querySelector('#msg').textContent.includes(w), why, { timeout: 3000 }).catch(() => {}); return (await is()).state === 'live' && (await g.innerText('#msg')).includes(why) }
     await see(g); await tell('UserPromptSubmit', 'working')
     check('each title has its own button to sleep, and a shell none', await g.locator('.pane').count() === 2 && await g.locator(`.pane.on > header ${nap}:visible`).count() === 1 && await g.locator(`${nap}:visible`).count() === 1)
-    check('one at work stays awake and says why', await refused('作業中'), await g.innerText('#msg')); await tell('Stop', 'idle'); await type('x')
+    check('one at work stays awake and says why', await refused('作業中'), await g.innerText('#msg'))
+    // Its answer is there, but what it started still runs. The list, the pane and the folded Project say so.
+    const marks = async (...where) => (await Promise.all(where.map(q => g.locator(q).evaluateAll(a => a.map(i => `${i.className} ${i.title}`).join())))).join(' | '), places = ['#open [aria-current=true] .dot', '.pane.on > header .dot', '.project:has-text("alpha") .dot']
+    const marked = async (want, ...where) => { for (let n = 0; n < 25; n++) { if ((await Promise.all(where.map(q => g.locator(`${q}.${want}`).count()))).every(c => c === 1)) return true; await g.waitForTimeout(200) } return false }
+    await tell('Stop', 'idle', ',fullyIdle:false'); check('one whose command still runs is marked so everywhere', await marked('background', ...places) && (await marks(...places)).split('裏で作業中').length === 4, await marks(...places))
+    check('and is kept awake', await refused('裏の作業'), await g.innerText('#msg'))
+    await tell('Stop', 'idle'); check('and is green once that ends', await marked('idle', ...places.slice(0, 2)) && await g.locator(places[2]).count() === 0, await marks(...places)); await type('x')
     check('and so does one with text not sent', await refused('書きかけの文がある'), await g.innerText('#msg')); await g.screenshot({ path: path.join(out, 'nap-split.png') }); await type('\x7f')
     // From the other pane the first press both goes there and does it.
     await g.locator('.pane:not(.on) .term').click(); await g.click(`.pane:not(.on) ${nap}`)
@@ -282,6 +288,17 @@ for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || ke
     check('one press puts it to sleep, from another pane too', slept && (await is()).state === 'asleep' && await g.locator(`${nap}:visible`).count() === 0 && await g.innerText('#msg') === '', await g.innerText('#msg'))
     await wakes(); await g.click('.pane:not(.on) [aria-label="この区画を外す"]'); await g.waitForSelector(`#bar ${nap}:visible`)
     check('alone, the button is beside the title above', await g.locator(`${nap}:visible`).count() === 1); await g.screenshot({ path: path.join(out, 'nap.png') })
+    await tell('Stop', 'idle', ',fullyIdle:false'); const above = await marked('background', '#doing'); await tell('Stop', 'idle'); check('the title above has the mark too', above && await marked('idle', '#doing'), await marks('#doing'))
+    // Side by side, at the size they have; and what wants more attention comes first.
+    for (const [name, o] of [['pc', { viewport: { width: 1280, height: 760 } }], ['phone', { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true }]]) {
+      const c = await browser.newContext({ ...o, storageState: await ctx.storageState() }), h = await c.newPage(); watch(h)
+      let as = [['待機', { doing: 'idle' }], ['作業中', { doing: 'working' }], ['裏で作業中', { doing: 'idle', background: 1 }]]
+      await h.routeWebSocket(/\/live$/, w => { w.connectToServer().onMessage(m => { const j = JSON.parse(m); j.sessions.forEach((s, i) => as[i] && Object.assign(s, { title: as[i][0], answered: 9e9 - i, ...as[i][1] })); w.send(JSON.stringify(j)) }) })
+      const list = async () => { await h.goto(g.url()); await h.reload(); await h.waitForSelector('#open .row', { state: 'attached' }); if (name === 'phone') await h.tap('#menu'); await h.waitForTimeout(500); return h.locator('#open .row').evaluateAll(a => a.map(b => b.querySelector('span').textContent + '=' + b.querySelector('.dot').title).sort().join()) }
+      const three = await list(); await h.screenshot({ path: path.join(out, `marks-${name}.png`) }); check(`the three marks are told apart (${name})`, three === '作業中=作業中,待機=待機,裏で作業中=裏で作業中', three)
+      as = [['a', { doing: 'waiting', background: 1 }], ['b', { state: 'exited', doing: 'idle', background: 1 }], ['c', { state: 'asleep', doing: 'idle', background: 1 }]]
+      const first = await list(); check(`and a question, an end and sleep come before it (${name})`, first === 'a=回答待ち,b=終了,c=休眠', first); await c.close()
+    }
     await g.click('#more'); check('the menu does not repeat it', await g.locator('dialog button:has-text("名前を変える")').count() === 1 && await g.locator('dialog button:has-text("休眠")').count() === 0); await g.keyboard.press('Escape')
     for (const width of [360, 390]) {
       const c = await browser.newContext({ viewport: { width, height: 740 }, hasTouch: true, isMobile: true, storageState: await ctx.storageState() }), h = await c.newPage(); watch(h)
@@ -303,7 +320,7 @@ for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || ke
     check('looking at one that sleeps shows its last answer and wakes nothing', woken === 0 && (await g.innerText('.pane.on .say')).includes('MARMALADE'))
     check('and the bird sleeps there, hidden from readers', await g.locator('.pane.on .none > .bird[aria-hidden=true]').count() === 1 && (await g.locator('.pane.on .bird').boundingBox()).width > 24)
     const nap = g.locator('#list .row:has-text("ママレードの話") .dot'); check('a small one marks it in the list, by name', await nap.getAttribute('title') === '休眠' && await nap.locator('[href="#i-doze"]').count() === 1 && await g.locator('.pane.on > header .asleep').count() === 1)
-    const moved = await g.evaluate(() => ['.pane.on > header', '#bar'].map(q => { const h = document.querySelector(q), t = h.querySelector('.cut'), i = h.firstElementChild.matches('.dot') ? h.firstElementChild : h.querySelector('#doing'), was = i.className; const x = ['dot asleep', 'dot working', 'dot waiting', 'dot exited'].map(c => { i.className = c; return t.getBoundingClientRect().x }); i.className = was; return new Set(x).size }).join())
+    const moved = await g.evaluate(() => ['.pane.on > header', '#bar'].map(q => { const h = document.querySelector(q), t = h.querySelector('.cut'), i = h.firstElementChild.matches('.dot') ? h.firstElementChild : h.querySelector('#doing'), was = i.className; const x = ['dot asleep', 'dot working', 'dot background', 'dot waiting', 'dot exited'].map(c => { i.className = c; return t.getBoundingClientRect().x }); i.className = was; return new Set(x).size }).join())
     check('the title stays put whatever the mark', moved === '1,1', moved)
     await g.click('#setup'); const inBrowser = await g.locator('dialog button:has-text("この端末で通知を受け取る")').count(); await g.keyboard.press('Escape')
     await g.evaluate(() => { window.chrome ??= {}; window.chrome.webview = {} }); await g.click('#setup'); const inWindow = await g.locator('dialog button:has-text("この端末で通知を受け取る")').count(), test = await g.locator('dialog button:has-text("テスト通知を送る")').count()

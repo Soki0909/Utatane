@@ -3,7 +3,7 @@ import { FitAddon } from '/fit.mjs'
 
 const $ = id => document.getElementById(id), enc = new TextEncoder(), store = localStorage
 const KIND = { claude: 'Claude', codex: 'Codex', agy: 'Antigravity', shell: 'シェル' }
-const STATE = { working: '作業中', waiting: '回答待ち', idle: '待機', asleep: '休眠', exited: '終了', unknown: '起動中' }
+const STATE = { working: '作業中', waiting: '回答待ち', idle: '待機', background: '裏で作業中', asleep: '休眠', exited: '終了', unknown: '起動中' }
 let S = { projects: [], sessions: [], queue: [], quota: {}, shares: [] }
 const phone = matchMedia('(max-width:760px),(pointer:coarse) and (hover:none)')
 
@@ -48,7 +48,8 @@ const boot = async (path, body, then) => {
 }
 const by = id => S.sessions.find(s => s.id === id)
 const project = id => S.projects.find(p => p.id === id)
-const state = s => s.state === 'live' ? s.doing : s.state
+// It has answered, but what it started may still run.
+const state = s => s.state !== 'live' ? s.state : s.doing === 'idle' && s.background > 0 && !s.ask ? 'background' : s.doing
 const label = s => s.title || KIND[s.kind]
 const dot = s => el('i', { cls: `dot ${state(s)}`, title: STATE[state(s)] }, state(s) === 'asleep' && icon('doze'))
 
@@ -322,7 +323,7 @@ function side() {
   list.replaceChildren(...S.projects.filter(p => !p.hidden).flatMap(p => {
     const mine = S.sessions.filter(s => s.project === p.id && (like(label(s)) || hits?.has(s.conversation))), before = old.filter(h => h.project === p.id), late = words ? [] : before.filter(h => h.at < month), more = 'old' + p.id, all = unfolded.has(more)
     if (words && !mine.length && !before.length) return []
-    const shut = !words && !unfolded.has(p.id), urgent = shut && (mine.find(s => s.ask) ?? mine.find(s => state(s) === 'working'))
+    const shut = !words && !unfolded.has(p.id), urgent = shut && (mine.find(s => s.ask) ?? mine.find(s => state(s) === 'working') ?? mine.find(s => state(s) === 'background'))
     return [
       el('div', { cls: 'project' }, el('button', { ariaExpanded: String(!shut), title: p.root, onclick: () => { shut ? unfolded.add(p.id) : [p.id, 'old' + p.id].map(k => unfolded.delete(k)); side(); recall() } }, icon('fold'), el('span', { cls: 'cut', textContent: p.name })),
         urgent && dot(urgent), ib('plus', `${p.name}で新しく始める`, () => create(p.id)), ib('more', `${p.name}の操作`, () => projectMenu(p))),
