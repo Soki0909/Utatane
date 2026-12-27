@@ -17,6 +17,7 @@ from pathlib import Path
 import aiohttp
 import psutil
 from agents import BASE, PORT, ROOT
+import core
 from core import check
 
 KINDS = ("claude", "codex", "agy")
@@ -141,3 +142,4 @@ async def main():
 
 
 asyncio.run(main())
+sys.exit(0 if core.OK else 1)

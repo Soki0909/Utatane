@@ -16,6 +16,7 @@ from pathlib import Path
 import aiohttp
 import psutil
 import pyte
+import core
 from core import check, mem
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -160,3 +161,4 @@ async def main():
 
 if __name__ == "__main__":
     asyncio.run(main())
+    sys.exit(0 if core.OK else 1)
