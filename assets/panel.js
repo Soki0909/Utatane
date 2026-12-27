@@ -1,5 +1,5 @@
 // The panel on the right (the whole screen on a phone). Loaded when first opened.
-export default function ({ $, el, icon, ib, kind, copy, api, run, KIND, project, state, focused, show, command, by, label, live }) {
+export default function ({ $, el, icon, ib, kind, copy, api, run, KIND, project, state, focused, show, command, by, label, live, phone, acts }) {
   const box = $('panel'), body = el('div', { cls: 'body' }), tabs = el('nav')
   let tab, token = 0, reading
   body.addEventListener('scroll', () => reading?.follow(), { passive: true })
@@ -281,15 +281,26 @@ export default function ({ $, el, icon, ib, kind, copy, api, run, KIND, project,
     jobs.box = list; list.replaceChildren(...jobs())
   }
 
+  // What can be done to the session in view. A phone goes back to it, to see that done.
+  VIEWS.操作 = () => {
+    const s = focused()
+    if (!s) return none('セッションを選んでください')
+    token++
+    // The second of a double click would fall on the session that comes next.
+    body.replaceChildren(el('p', { cls: 'dim', textContent: `${project(s.project)?.name ?? ''} · ${label(s)}` }), el('div', { cls: 'acts items' }, ...acts(s, e => e.detail < 2 && void (phone.matches && close()))))
+  }
+
   const none = m => { token++; body.replaceChildren(el('p', { cls: 'none', textContent: m })) }
   const here = () => project(focused()?.project) ?? null
 
-  const PICTURE = { 会話: 'talk', Git: 'git', ファイル: 'file', メモ: 'note', 予約: 'clock', 使用量: 'use' }
+  const PICTURE = { 会話: 'talk', Git: 'git', ファイル: 'file', メモ: 'note', 予約: 'clock', 使用量: 'use', 操作: 'more' }
   function go(t, as = VIEWS[t]) {
     reading = null
-    tab = localStorage.tab = t
+    tab = t
+    // Gone to for one thing, and not where to begin the next time.
+    if (t !== '操作') localStorage.tab = t
     box.hidden = false
-    tabs.replaceChildren(...Object.keys(VIEWS).filter(t => t !== '使用量' || t === tab).map(t => { const b = el('button', { title: t, ariaLabel: t, onclick: () => go(t) }, icon(PICTURE[t]), t === tab && t); b.setAttribute('aria-pressed', t === tab); return b }), ib('x', '閉じる', close))
+    tabs.replaceChildren(el('div', {}, ...Object.keys(VIEWS).filter(t => t !== '使用量' || t === tab).map(t => { const b = el('button', { title: t, ariaLabel: t, onclick: () => go(t) }, icon(PICTURE[t]), t === tab && t); b.setAttribute('aria-pressed', t === tab); return b })), ib('x', '閉じる', close))
     return run(as)()
   }
   const close = () => { reading = null; token++; box.hidden = true; body.replaceChildren() }
@@ -309,7 +320,10 @@ export default function ({ $, el, icon, ib, kind, copy, api, run, KIND, project,
         if (tab === '使用量') meters.box?.replaceChildren(...meters())
         if (tab === '予約') jobs.box?.replaceChildren(...jobs())
       }
-      const s = focused(), now = `${s?.id} ${s?.conversation}`, nextTurn = `${s && state(s)} ${s?.answered}`
+      const s = focused(), what = s && JSON.stringify([s.id, s.project, label(s), s.state, s.conversation])
+      if (!box.hidden && tab === '操作' && what !== changed.what) VIEWS.操作()
+      changed.what = what
+      const now = `${s?.id} ${s?.conversation}`, nextTurn = `${s && state(s)} ${s?.answered}`
       if (now === seen && nextTurn === turn) return
       if (!box.hidden) {
         if (tab === '会話' && now === seen) reading?.changed()

@@ -73,7 +73,7 @@ for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || ke
     await start('alpha'); await g.waitForTimeout(1500); await g.keyboard.type('echo in-$((40+2)); pwd\r')
     check('typing reaches the shell in its folder', await screen(process.env.SHELL ? 'alpha' : 'alpha'))
     await start('beta'); await g.waitForTimeout(1500)
-    await g.click('#right'); await g.click('dialog button:has-text("alpha")')
+    await g.click('#beside'); await g.click('dialog button:has-text("alpha")')
     await g.waitForTimeout(800)
     check('two Projects side by side', await g.locator('.pane').count() === 2)
     const x = await g.locator('.split > i').boundingBox()
@@ -299,19 +299,19 @@ for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || ke
       as = [['a', { doing: 'waiting', background: 1 }], ['b', { state: 'exited', doing: 'idle', background: 1 }], ['c', { state: 'asleep', doing: 'idle', background: 1 }]]
       const first = await list(); check(`and a question, an end and sleep come before it (${name})`, first === 'a=回答待ち,b=終了,c=休眠', first); await c.close()
     }
-    await g.click('#more'); check('the menu does not repeat it', await g.locator('dialog button:has-text("名前を変える")').count() === 1 && await g.locator('dialog button:has-text("休眠")').count() === 0); await g.keyboard.press('Escape')
+    await g.click('#talk'); await g.click('#panel nav [aria-label="操作"]'); check('the panel does not repeat it', await g.locator('.acts button:has-text("名前を変える")').count() === 1 && await g.locator('.acts button:has-text("休眠")').count() === 0); await g.click('#panel nav [aria-label="閉じる"]')
     for (const width of [360, 390]) {
       const c = await browser.newContext({ viewport: { width, height: 740 }, hasTouch: true, isMobile: true, storageState: await ctx.storageState() }), h = await c.newPage(); watch(h)
       await h.goto(g.url()); await see(h); await h.waitForTimeout(400)
       const title = await h.locator('#title').boundingBox(), fits = await h.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('#bar button')].every(b => !b.offsetParent || b.offsetWidth >= 44 && b.offsetHeight >= 44))
       check(`on a phone ${width} wide the title keeps its room`, fits && title.width >= width - 260, `${title.width}`); await h.screenshot({ path: path.join(out, `nap-${width}.png`) })
-      const at = await h.locator('#last').boundingBox(); await h.tap(`#bar ${nap}`)
-      const slept = await h.waitForSelector('.pane.on .bird', { timeout: 5000 }).then(() => true, () => false), then = await h.locator('#last').boundingBox()
+      const at = await h.locator('#talk').boundingBox(); await h.tap(`#bar ${nap}`)
+      const slept = await h.waitForSelector('.pane.on .bird', { timeout: 5000 }).then(() => true, () => false), then = await h.locator('#talk').boundingBox()
       check('and one tap puts it to sleep, moving no other button', slept && (await is()).state === 'asleep' && at.x === then.x, await h.innerText('#msg')); await h.screenshot({ path: path.join(out, `nap-${width}-asleep.png`) })
       await c.close(); await wakes()
     }
     await api(`/s/${id}/close`, {}); await g.waitForFunction(() => document.querySelectorAll('#open .row').length === 2, null, { timeout: 5000 }).catch(() => {})
-    await g.click('#open .row >> nth=0'); await g.click('#right'); await g.locator('dialog .items button').first().click(); await g.waitForTimeout(800); await unfold() }
+    await g.click('#open .row >> nth=0'); await g.click('#beside'); await g.locator('dialog .items button').first().click(); await g.waitForTimeout(800); await unfold() }
     // An asleep one, for its page has no terminal to start.
     await g.evaluate(b => fetch('/api/do', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }), { do: 'import', closed: [], quota: {}, sessions: [{ kind: 'claude', id: uid(1), cwd: roots[0], title: 'ママレードの話', at: 1 }] })
     let woken = 0; await g.route('**/wake', r => { woken++; return r.fulfill({ status: 204 }) })
@@ -331,6 +331,41 @@ for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || ke
     const last = await g.evaluate(() => navigator.clipboard.readText())
     check('the last answer is copied whole', last.startsWith('## 見出し') && last.includes('MARMALADE') && !last.includes('途中'), last.slice(0, 40))
     await g.screenshot({ path: path.join(out, 'asleep.png') })
+    // Few buttons above, and the rest in the panel, for the session in view.
+    {
+    const above = h => h.locator('#bar button:visible').evaluateAll(a => a.map(b => b.ariaLabel).join()), title = () => g.innerText('.pane.on > header .cut'), acts = () => g.locator('.acts button').evaluateAll(a => a.map(b => b.innerText.trim()).join())
+    check('above on a PC: copy, side by side, the panel', await above(g) === '最後の回答をコピー,並べる,パネル', await above(g))
+    await g.click('#talk'); await g.click('#panel nav [aria-label="操作"]'); await g.waitForSelector('.acts')
+    check('the panel holds what the menu above did', await acts() === '名前を変える,再開,アーカイブ,閉じる', await acts()); await g.screenshot({ path: path.join(out, 'acts.png') })
+    await g.click('.acts button:has-text("名前を変える")'); await g.fill('dialog input', 'マーマレードの話'); await g.click('dialog .go')
+    check('a new name shows there at once', await g.waitForSelector('#panel .body p:has-text("マーマレードの話")', { timeout: 4000 }).then(() => true, () => false))
+    const first = await title(); await g.click('.pane:not(.on) > header .cut'); await g.waitForTimeout(300)
+    const other = await title(); check('side by side, it goes with the pane that is chosen', other !== first && await g.innerText('#panel .body p') === other && !(await acts()).includes('アーカイブ'), `${first} | ${other} | ${await acts()}`)
+    const before = await g.locator('#open .row').count(); await g.click('.acts button:has-text("閉じる")'); const asks = await g.innerText('dialog'); await g.click('dialog button:has-text("やめる")')
+    check('closing still asks first, and names that one', asks.includes('を閉じますか？') && asks.includes(other.split(' · ').at(-1)) && await g.locator('#open .row').count() === before, asks.slice(0, 40))
+    await g.click('.pane:not(.on) > header .cut'); await g.waitForTimeout(300)
+    let put = []; await g.route('**/archive', r => { put.push(r.request().url()); return r.fulfill({ status: 204 }) })
+    await g.dblclick('.acts button:has-text("アーカイブ")'); await g.waitForTimeout(300); check('a double click puts away one, not the next too', put.length === 1, put.join()); await g.unroute('**/archive')
+    await g.click('#panel nav [aria-label="閉じる"]'); const kept = await g.evaluate(() => localStorage.tab)
+    check('and the panel does not begin there the next time', kept !== '操作', kept)
+    await g.click('#talk'); await g.click('#panel nav [aria-label="操作"]'); await g.click('.acts button:has-text("名前を変える")'); await g.fill('dialog input', 'ママレードの話'); await g.click('dialog .go'); await g.waitForSelector('#panel .body p:has-text("ママレードの話")'); await g.click('#panel nav [aria-label="閉じる"]')
+    // One button for both ways: to the right at once, or below.
+    const w = await ctx.newPage(); watch(w); await w.goto(g.url()); await w.waitForSelector('.pane.on'); await w.waitForTimeout(400)
+    const split = async down => { const n = await w.locator('.split.v').count(); await w.click('#beside'); if (down) { await w.click('dialog .ways button:has-text("下に")'); await w.screenshot({ path: path.join(out, 'beside.png') }) } const on = await w.innerText('dialog .ways [aria-pressed=true]'); await w.locator('dialog .items button').first().click(); await w.waitForTimeout(500); return [on.trim(), await w.locator('.split.v').count() - n] }
+    const layout = await w.evaluate(() => ({ layout: localStorage.layout, focus: localStorage.focus })), right = await split(false), down = await split(true)
+    check('beside goes right unless told below', right[0] === '右に' && await w.locator('.pane').count() > 1 && down[0] === '下に' && await w.locator('.split.v').count() === 1, JSON.stringify([right, down]))
+    await w.evaluate(l => Object.assign(localStorage, l), layout); await w.close(); await g.reload(); await g.waitForSelector('.pane.on .say'); await unfold()
+    for (const width of [360, 390]) {
+      const c = await browser.newContext({ viewport: { width, height: 740 }, hasTouch: true, isMobile: true, permissions: ['clipboard-read', 'clipboard-write'], storageState: await ctx.storageState() }), h = await c.newPage(); watch(h)
+      await h.goto(g.url()); await h.waitForSelector('.pane .say'); check(`above on a phone ${width} wide, asleep: the panel alone`, await above(h) === '一覧を開く,パネル', await above(h))
+      const b = h.locator('#keys > button').first(), box = await b.boundingBox(); await h.screenshot({ path: path.join(out, `copy-${width}.png`) }); await b.tap()
+      const told = await h.waitForSelector('#keys > button:first-child [href="#i-check"]', { timeout: 5000 }).then(() => true, () => false), t = await h.evaluate(() => navigator.clipboard.readText())
+      check('the last answer is copied from the left end of the keys, and it says so there', told && await b.getAttribute('aria-label') === '最後の回答をコピー' && box.x < 8 && box.width >= 44 && box.height >= 44 && t.includes('MARMALADE'), t.slice(0, 30)); await h.screenshot({ path: path.join(out, `copied-${width}.png`) })
+      await h.tap('#talk'); const fits = []
+      for (const n of ['会話', 'Git', 'ファイル', 'メモ', '予約', '操作']) { await h.tap(`#panel nav [aria-label="${n}"]`); fits.push(await h.evaluate(() => { const l = document.querySelector('#panel nav > div'), x = document.querySelector('#panel nav > button').getBoundingClientRect(); return l.scrollWidth <= l.clientWidth && x.right <= innerWidth && x.width >= 44 && [...l.children].every(b => b.offsetWidth >= 44 && b.offsetHeight >= 44) })) }
+      check('every part of the panel is in view, with the way out', fits.every(Boolean), fits.join()); await h.screenshot({ path: path.join(out, `acts-${width}.png`) })
+      await h.tap('.acts button:has-text("閉じる")'); check('there a choice goes back to the session, and asks', !await h.locator('#panel').isVisible() && (await h.innerText('dialog')).includes('ママレードの話 を閉じますか？')); await h.tap('dialog button:has-text("やめる")'); await c.close()
+    } }
     const below = n => g.evaluate(n => { const r = []; let p; for (const e of document.querySelector('#list').children) { if (e.matches('.project')) p = e.innerText.trim(); else if (p === n && !e.matches('.older')) r.push((e.matches('.row') ? e : e.querySelector('.row')).querySelector('span').textContent) } return r }, n)
     // Every file was written just now, and one of these is open.
     const order = await below('alpha'); check('the newest answer comes first, open or not', order.slice(1).join() === 'ママレードの話,コーデックスの題名,アンチグラビティへの依頼,アプリでの話', order.join(' | '))
@@ -426,10 +461,11 @@ for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || ke
       check(`${width}: the way to all keys is in view, and nothing of them loaded`, box.x >= 0 && box.x + box.width <= width && box.height >= 44 && !loaded.includes('/keys.js') && await h.locator('#kbd').count() === 0); await h.screenshot({ path: path.join(out, `keys-${width}-closed.png`) })
       // Moved from end to end, a key may be cut off beside it but never lies beneath.
       const row = await h.evaluate(() => {
-        const all = [...document.querySelectorAll('#keys button')], last = all.at(-1), keys = all.slice(0, -1), moves = keys[0].parentElement, still = last.getBoundingClientRect().x, end = moves.scrollWidth - moves.clientWidth, whole = new Set(), bad = []
+        const all = [...document.querySelectorAll('#keys button')], first = all[0], last = all.at(-1), keys = all.slice(1, -1), moves = keys[0].parentElement, still = last.getBoundingClientRect().x, end = moves.scrollWidth - moves.clientWidth, whole = new Set(), bad = []
         for (let x = 0; ; x = Math.min(x + 7, end)) {
           moves.scrollLeft = x; const m = moves.getBoundingClientRect(), l = last.getBoundingClientRect()
-          if (l.x !== still || m.right > l.x) bad.push(`${x}: moved`)
+          if (l.x !== still || m.right > l.x || first.getBoundingClientRect().right > m.x) bad.push(`${x}: moved`)
+          for (const i of [8, 26, 46]) if (document.elementFromPoint(i, l.y + 22)?.closest('button') !== first) bad.push(`${x}: copy covered at ${i}`)
           for (let i = Math.ceil(l.x) + 1; i < l.right - 1; i += 4) if (document.elementFromPoint(i, l.y + 22) !== last) bad.push(`${x}: covered at ${i}`)
           for (const k of keys) {
             const r = k.getBoundingClientRect(), from = Math.max(r.x, m.x), to = Math.min(r.right, m.right)
