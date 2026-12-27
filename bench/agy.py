@@ -96,9 +96,20 @@ async def main():
                 sid = int(re.search(r"session (\d+)", m)[1])
                 b = Pane(h, sid, "agy")
                 check("one agent starts another, without a screen", sid != a.sid and await b.until(lambda i: i["hosted"], 60), m)
-                check("which does its task", await answered(b, "PEAR"), queue(b))
-                i = await b.until(lambda i: not i["hosted"], 30)
-                check("and sleeps", i["state"] == "asleep", i["state"])
+                # Told to report by a tool, and to use none, it does the one or the other.
+                asks, end = None, time.monotonic() + 120
+                while time.monotonic() < end and not asks and not await answered(b, "PEAR", 1):
+                    asks = (await b.info())["ask"]
+                if asks:
+                    print("    it asks to report:", asks["text"])
+                    what, _, given = asks["text"].partition("\n")
+                    given = json.loads(given)["Arguments"] if "send_message" in what else {}
+                    check("which does its task, and asks to report it to who asked", given.get("id") == a.sid and "PEAR" in given.get("text", ""), asks)
+                    await do(do="answer", id=b.sid, ask=asks["n"], allow=False)
+                else:
+                    check("which does its task", await answered(b, "PEAR", 1), queue(b))
+                i = await b.until(lambda i: not i["hosted"] and i["state"] == "asleep", 60)
+                check("and sleeps", i, await b.info())
                 m = await tool(a, "send_message", id=b.sid, text="Call the tool list_sessions of the MCP server utatane once. If you may not, reply with only the word GRAPE.")
                 i = await b.until(lambda i: i["ask"], 120)
                 check("a message from another wakes it, and our tools are there, asked about first", i and "list_sessions" in i["ask"]["text"], i and i["ask"] or await said(b))
