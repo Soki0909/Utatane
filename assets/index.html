@@ -62,7 +62,7 @@ input,textarea{width:100%;padding:8px 10px;border:1px solid var(--line);border-r
 .none>.bird{width:56px;height:44px;stroke:none;color:var(--bg)}
 #msg{flex:none;padding:0 12px;color:var(--amber)}
 #keys,#send{display:none;gap:4px;padding:4px 6px;flex:none}
-#keys{overflow-x:auto}
+#keys>div{display:flex;gap:4px;flex:1;min-width:0;overflow-x:auto}
 #send textarea{min-width:0;min-height:44px;max-height:30dvh;font-size:16px;resize:none;field-sizing:content}
 dialog{width:min(440px,calc(100vw - 24px));max-height:min(640px,85dvh);padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--up);color:inherit;overflow:auto}
 dialog::backdrop{background:#000a}
@@ -76,7 +76,7 @@ body.phone button{min-height:44px;min-width:44px;font-size:15px}
 .phone #side{position:fixed;inset:0 15vw 0 0;width:auto;z-index:2;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);transform:translateX(-100%);visibility:hidden;transition:transform .18s,visibility .18s}
 .phone.open #side{transform:none;visibility:visible;box-shadow:0 0 0 100vw #000a}
 .phone #keys,.phone #send{display:flex}
-.phone #keys button{padding:0 5px;border:1px solid var(--line);background:var(--up)}#keys .all{position:sticky;right:0;margin-left:auto}
+.phone #keys button{padding:0 5px;border:1px solid var(--line);background:var(--up)}
 #panel{width:min(460px,42vw);flex:none;display:flex;flex-direction:column;border-left:1px solid var(--line);background:var(--up)}#panel[hidden]{display:none}
 #panel nav{display:flex;padding:6px;overflow-x:auto;flex:none;border-bottom:1px solid var(--line)}#panel nav>:last-child{margin-left:auto}#panel nav [aria-pressed]{display:flex;align-items:center;justify-content:center;gap:6px;color:var(--dim)}#panel nav [aria-pressed=true]{color:var(--text)}
 [aria-pressed=true]{background:#7db4ff26}
@@ -149,7 +149,7 @@ details{color:var(--dim)}details div{overflow-wrap:anywhere;padding:2px 0 2px 14
 <header id=bar><button id=menu class=ib title="一覧を開く" aria-label="一覧を開く"><svg class=icon aria-hidden=true><use href="#i-menu"/></svg></button><i id=doing></i><span class=cut id=title></span><button id=queued hidden aria-label="予約"></button><button id=nap class=ib hidden title="休眠" aria-label="休眠"><svg class=icon aria-hidden=true><use href="#i-doze"/></svg></button><button id=last class=ib title="最後の回答をコピー" aria-label="最後の回答をコピー"><svg class=icon aria-hidden=true><use href="#i-copy"/></svg></button><button id=right class=ib title="右に並べる" aria-label="右に並べる"><svg class=icon aria-hidden=true><use href="#i-right"/></svg></button><button id=below class=ib title="下に並べる" aria-label="下に並べる"><svg class=icon aria-hidden=true><use href="#i-below"/></svg></button><button id=more class=ib title="操作" aria-label="操作"><svg class=icon aria-hidden=true><use href="#i-more"/></svg></button><button id=talk class=ib title="パネル" aria-label="パネル"><svg class=icon aria-hidden=true><use href="#i-panel"/></svg></button></header>
 <section id=ask aria-live=polite></section>
 <main id=panes></main><div id=msg role=status></div>
-<div id=keys aria-label="特殊キー"></div>
+<div id=keys aria-label="特殊キー"><div></div></div>
 <form id=send><button type=button id=pic class=ib title="画像を送る" aria-label="画像を送る"><svg class=icon aria-hidden=true><use href="#i-picture"/></svg></button><textarea id=text rows=1 aria-label="下書き" placeholder="下書き"></textarea><button class="go ib" title="送信" aria-label="送信"><svg class=icon aria-hidden=true><use href="#i-send"/></svg></button></form>
 </div><aside id=panel hidden aria-label="パネル"></aside><dialog id=dialog></dialog>
 <script type=module src=/app.js></script></html>
