@@ -265,14 +265,40 @@ fn deliver(app: &App, to: u32, text: &str, by: (u32, String), now: bool) -> Resu
     queue::add(app, to, &format!("[utatane: セッション {} からの連絡]\n{text}", by.1), None, now, Some(by))
 }
 
+/// Those started by agents. One that is done stays among them, for it may be told more.
+fn hired(app: &App) -> Vec<Arc<Session>> {
+    let mut h = app.desk.hired.lock().unwrap();
+    let all: Vec<_> = h.iter().filter_map(|i| app.session(*i)).collect();
+    *h = all.iter().map(|s| s.id).collect();
+    all
+}
+
 /// Why none can start now.
 fn full(app: &App) -> Option<String> {
-    let mut h = app.desk.hired.lock().unwrap();
-    h.retain(|i| app.session(*i).is_some_and(|s| s.is_live() || app.queue.lock().unwrap().iter().any(|q| q.session == *i && q.failed.is_none())));
-    if h.len() >= HIRED {
-        return Some(format!("{HIRED} sessions started by agents are already running"));
+    let all = hired(app);
+    let q = app.queue.lock().unwrap();
+    let busy = |s: &&Arc<Session>| s.is_live() && !s.is_done() || q.iter().any(|q| q.session == s.id && q.failed.is_none());
+    if all.iter().filter(busy).count() >= HIRED {
+        return Some(format!("{HIRED} sessions started by agents are still at work"));
     }
     (crate::session::free_mb() < app.low_mb).then(|| "this PC is short of memory".into())
+}
+
+/// Puts those that are done to sleep, the longest left alone first, until no more than `keep`
+/// run. Else each new one would add its process to theirs. Not one the user looks at;
+/// and `sleep` refuses one they write in.
+fn clear(app: &App, keep: usize) {
+    let all = hired(app);
+    let mut live = all.iter().filter(|s| s.is_live()).count();
+    // Held, so that none is handed a message meanwhile.
+    let q = app.queue.lock().unwrap();
+    let mut done: Vec<_> = all.iter().filter(|s| s.is_done() && !q.iter().any(|q| q.session == s.id && q.failed.is_none())).filter_map(|s| Some((s.left_alone()?, s))).collect();
+    done.sort_by_key(|(t, _)| std::cmp::Reverse(*t));
+    for (_, s) in done {
+        if live > keep && s.sleep().is_ok() {
+            live -= 1;
+        }
+    }
 }
 
 async fn hire(app: &Arc<App>, project: u32, kind: Kind, task: &str, by: u32) -> Result<String, String> {
@@ -285,6 +311,7 @@ async fn hire(app: &Arc<App>, project: u32, kind: Kind, task: &str, by: u32) -> 
     let w = Wish { n: app.fresh_id(), project, kind, task: task.into(), by, starting: false };
     let why = full(app).or_else(|| (ahead > 0).then(|| "others asked before".into()));
     let Some(why) = why else {
+        clear(app, HIRED - 1);
         begin(app, &w).await?;
         assign(app, &w)?;
         return Ok(format!("Started as session {}. Its report comes to you as a new message; do not wait for it in this turn.", w.n));
@@ -302,7 +329,11 @@ async fn hire(app: &Arc<App>, project: u32, kind: Kind, task: &str, by: u32) -> 
 /// Starts the oldest of those that wait, once there is room. Called every second.
 pub async fn hire_next(app: Arc<App>) {
     let Ok(_one) = app.desk.hiring.try_lock() else { return };
-    if app.desk.wishes.lock().unwrap().is_empty() || full(&app).is_some() {
+    if app.desk.wishes.lock().unwrap().is_empty() {
+        return;
+    }
+    clear(&app, 0);
+    if full(&app).is_some() {
         return;
     }
     let first = app.desk.wishes.lock().unwrap().first_mut().map(|w| {

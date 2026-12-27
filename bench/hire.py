@@ -1,5 +1,5 @@
 """Sessions that agents ask for past the limit: they wait in line, start once by themselves,
-outlive a restart, and who asked is told once. And the messages that wait: agents and the
+outlive a restart, and who asked is told once. One that is done gives up its place. And the messages that wait: agents and the
 user list them, cancel them and put them back. Uses a stand-in for Claude, so it costs
 nothing. Needs aiohttp, and rustc for the stand-in.
 
@@ -109,7 +109,7 @@ async def main():
         boss = await c.start()
         await until(lambda: any(e["session"] == str(boss) for e in log("start")))
         # Asked for at the same moment, so that all look for a place at once.
-        r = await asyncio.gather(*(ask(f"TASK{i}", **({"project": "other"} if i % 2 else {})) for i in range(6)))
+        r = await asyncio.gather(*(ask(f"TASK{i} steps 600", **({"project": "other"} if i % 2 else {})) for i in range(6)))
         began, wait = [x for x in r if "Started as session" in x[1]], [x for x in r if "waits in line" in x[1]]
         check("of six at once four start and two wait, and the answers say which", len(began) == 4 and len(wait) == 2 and not any(x[0] for x in r) and await until(lambda: len(waiting()) == 2) and len(ids()) == 5, r)
         check("those four have their task", await until(lambda: len(ran("TASK")) == 4), ran("TASK"))
@@ -168,9 +168,9 @@ async def main():
     async with Core("--low-mb", "0") as c:
         check("a list of an older version is read", len(ids()) == was and now["wishes"] == [])
 
-    print("messages that wait")
-    waits, undone = (lambda: [q["text"] for q in now["queue"]]), (lambda: [(g["text"], g["who"]) for g in now["gone"]])
-    num = lambda text: next(q["n"] for q in now["queue"] + now["gone"] if q["text"] == text)
+    print("a place is free once the work is done")
+    of = lambda i: next((s for s in now["sessions"] if s["id"] == i), dict.fromkeys(("state", "doing", "background", "ask")))
+    live = lambda *ids: [i for i in ids if of(i)["state"] == "live"]
 
     async def wake(c):
         """Whoever calls the tools has to run, with the key of this run."""
@@ -179,6 +179,82 @@ async def main():
             assert r.status < 300, await r.text()
         await until(lambda: len(log("start")) > had)
 
+    async def new(task):
+        r = await ask(task)
+        assert "Started as session" in r[1], r
+        return int(re.search(r"session (\d+)", r[1])[1])
+
+    async def still(task, secs=6):
+        """It waits all that time."""
+        await until(lambda: task in waiting(), 3)
+        end = time.monotonic() + secs
+        while time.monotonic() < end and task in waiting():
+            await asyncio.sleep(0.1)
+        return task in waiting() and not ran(task)
+
+    # One that is done must not be put to sleep by its age here, only for the sake of others.
+    async with Core("--low-mb", "0", "--idle-s", "0") as c:
+        say = lambda i, t: c.do(do="queue", id=i, text=t)
+        await wake(c)
+        asks, leaves, steps = await new("asks A"), await new("leaves B"), await new("steps 600 C")
+        await until(lambda: of(asks)["ask"] and of(leaves)["background"] and of(steps)["doing"] == "working")
+        (fake / "hold").touch()
+        fresh = await new("FIRST")
+        await ask("NEXT")
+        check("one that asks, one with work left behind, one at work and one that starts keep their places", await still("NEXT"), [(of(i)["doing"], of(i)["background"]) for i in (asks, leaves, steps, fresh)])
+        await until(lambda: any(q["session"] == fresh for q in now["queue"]))
+        assert await c.do(do="cancel", n=next(q["n"] for q in now["queue"] if q["session"] == fresh)) == 204
+        await until(lambda: now["gone"])
+        await c.do(do="forget", n=now["gone"][0]["n"])
+        (fake / "hold").unlink()
+        check("so does one at rest that never had its first message", await still("NEXT", 9) and live(fresh) and not ran("FIRST"), of(fresh))
+        await say(fresh, "hello")
+        check("one that is done gives way, long before its time to sleep", await until(lambda: ran("NEXT")) and not waiting() and of(fresh)["state"] == "asleep", of(fresh))
+        await asyncio.sleep(5)
+        after = int(ran("NEXT")[0]["session"])
+        check("the next starts once", len(ran("NEXT")) == 1 and len(told("NEXT")) == 1)
+        check("with none in line, one that is done stays awake", live(after) and of(after)["doing"] == "idle", of(after))
+        # More work for one that is done: all four places are taken again.
+        await say(fresh, "steps 600 more")
+        check("more work for one that is done does not wait", await until(lambda: log("turn", "steps 600 more")))
+        async with c.h.ws_connect(f"/ws/{after}") as w:
+            await ask("WATCH")
+            check("while it works no other starts, and one the user looks at stays awake", await still("WATCH") and live(after), of(after))
+            await w.send_bytes(b"x")
+            await asyncio.sleep(0.5)
+        check("nor does one the user writes in go to sleep", await still("WATCH") and live(after), of(after))
+        async with c.h.ws_connect(f"/ws/{after}") as w:
+            await w.send_bytes(b"\x7f")
+            await asyncio.sleep(0.5)
+        check("left alone and empty it does", await until(lambda: not live(after)) and await still("WATCH", 1), of(after))
+        await c.do(do="answer", id=asks, ask=of(asks)["ask"]["n"], allow=False)
+        check("a place comes with the answer", await until(lambda: ran("WATCH")) and not waiting())
+        await asyncio.sleep(5)
+        last = int(ran("WATCH")[0]["session"])
+        await say(asks, "hello again")
+        await until(lambda: log("turn", "hello again") and of(asks)["doing"] == "idle")
+        await asyncio.sleep(4)
+        mine = (asks, leaves, steps, fresh, after, last)
+        was = live(*mine)
+        now5 = await new("steps 600 FIFTH")
+        check("one that starts at once adds no process either", len(was) == 5 and await until(lambda: live(now5) and len(live(*mine, now5)) == 4) and not live(asks, last), (was, live(*mine, now5)))
+        await until(lambda: ran("steps 600 FIFTH"))
+        await asyncio.sleep(1)
+    async with Core("--low-mb", "0", "--idle-s", "0") as c:
+        await wake(c)
+        for i, t in ((asks, "steps 600 I"), (leaves, "steps 600 II"), (steps, "steps 600 III"), (after, "fails IV")):
+            await say(i, t)
+        await until(lambda: all(log("turn", t) for t in ("steps 600 I", "steps 600 III", "fails IV")) and of(leaves)["doing"] == "working")
+        r = await ask("AFTER")
+        check("after a restart the same are counted, and one that an error stopped too", "waits in line" in r[1] and await still("AFTER"), r)
+        async with c.h.post(f"/api/s/{steps}/close", json={}) as r:
+            assert r.status == 204
+        check("and it starts when there is a place", await until(lambda: len(ran("AFTER")) == 1), (waiting(), [(s["id"], s["state"], s["doing"], s["ask"]) for s in now["sessions"]], now["queue"]))
+        await asyncio.sleep(1)
+
+    print("messages that wait")
+    waits, undone = (lambda: [q["text"] for q in now["queue"]]), (lambda: [(g["text"], g["who"]) for g in now["gone"]])
+    num = lambda text: next(q["n"] for q in now["queue"] + now["gone"] if q["text"] == text)
     came = lambda text: [x for x in log("turn", text) if x["text"] == text]
     async with Core("--low-mb", "0") as c:
         far = next(s["id"] for s in now["sessions"] if s["project"] != next(b["project"] for b in now["sessions"] if b["id"] == boss))

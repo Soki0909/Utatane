@@ -4,6 +4,7 @@
 What it is told: `steps N` works for N steps of a second each; `asks` works and then asks;
 `trap` asks as soon as something is pasted into it at work; `deaf` never says it took that;
 `fails` ends in an error and shows a menu; `leaves` ends with something left running.
+While there is a file `hold` beside it, a new one does not get past its start.
 """
 import ctypes
 import json
@@ -56,11 +57,12 @@ def ask():
 
 
 def turn(text):
-    state["mode"] = text.split()[0]
+    # A task from another agent has a line of ours before it.
+    state["mode"] = (text.split("\n", 1)[1] if text.startswith("[utatane: セッション #") else text).split()[0]
     hook("UserPromptSubmit", prompt=text)
     log("turn", text=text)
     record("user", text)
-    n = int(re.search(r"steps (\d+)", text)[1]) if "steps" in text else 3 if state["mode"] in ("trap", "deaf") else 0
+    n = int(re.search(r"steps (\d+)", text)[1]) if "steps" in text and not text.startswith("[utatane からの知らせ]") else 3 if state["mode"] in ("trap", "deaf") else 0
     for _ in range(n):
         time.sleep(1)
         hook("PostToolBatch", agent_id="sub", tool_calls=[])
@@ -112,6 +114,8 @@ stdin = ctypes.c_void_p(k.GetStdHandle(-10))
 k.SetConsoleCP(65001)
 k.SetConsoleMode(stdin, 0x200)  # raw, with escape sequences
 log("start", key=E["UTATANE_KEY"], mcp=E["UTATANE_MCP_TOKEN"])
+while (LOG.parent / "hold").exists():
+    time.sleep(0.05)
 hook("SessionStart")
 print("ready", flush=True)
 raw = b""
