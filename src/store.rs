@@ -1,7 +1,7 @@
 //! The state every screen shows, what of it survives a restart, and the few
 //! commands that change it.
 use crate::session::{Doing, Happened, Home, Info, Kind, Saved, Session, State};
-use crate::tools::{Desk, Request, Share};
+use crate::tools::{Desk, Share};
 use crate::{codex, mcp, queue::Queued, quota::Quota, push::Push, talk::Past};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -85,7 +85,8 @@ pub struct Shown {
     sessions: Vec<Info>,
     queue: Vec<Queued>,
     quota: HashMap<Kind, Quota>,
-    requests: Vec<Request>,
+    /// Always empty. A page left open since an older version still reads it.
+    requests: [(); 0],
     shares: Vec<Share>,
 }
 
@@ -135,8 +136,8 @@ impl App {
     pub fn shown(&self) -> Shown {
         let projects = self.projects.lock().unwrap().clone();
         let sessions = self.sessions.lock().unwrap().values().map(|s| s.info()).collect();
-        let (requests, shares) = (self.desk.requests.lock().unwrap().clone(), self.desk.shares.lock().unwrap().clone());
-        Shown { projects, sessions, requests, shares, queue: self.queue.lock().unwrap().clone(), quota: self.quota.lock().unwrap().clone() }
+        let shares = self.desk.shares.lock().unwrap().clone();
+        Shown { projects, sessions, requests: [], shares, queue: self.queue.lock().unwrap().clone(), quota: self.quota.lock().unwrap().clone() }
     }
 
     fn kept(&self) -> Kept {
@@ -216,8 +217,6 @@ pub enum Command {
     /// One that waits goes now instead.
     Hurry { n: u32 },
     Retry { n: u32 },
-    /// To what an agent asked of another Project.
-    Decide { n: u32, allow: bool },
     Unshare { at: u16 },
     /// Takes over from another program: open conversations, closed ones, limits.
     Import {
@@ -327,7 +326,6 @@ pub async fn run(app: &Arc<App>, c: Command) -> Result<(), String> {
         Command::Unqueue { n } => crate::queue::take_back(app, n)?,
         Command::Hurry { n } => crate::queue::hurry(app, n)?,
         Command::Retry { n } => crate::queue::retry(app, n),
-        Command::Decide { n, allow } => crate::tools::decide(app, n, allow).await?,
         Command::Unshare { at } => crate::tools::unshare(app, |s| s.at == at).await,
         Command::Answer { id, ask, allow } => {
             let s = app.session(id).ok_or("no such session")?;

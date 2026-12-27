@@ -222,8 +222,8 @@ async def main():
             o = await start("claude", other)
             me = next(e for e in log("claude.jsonl", "start") if e["session"] == str(c))
 
-            async def send(**a):
-                m = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "send_message", "arguments": a}}
+            async def send(name="send_message", **a):
+                m = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": a}}
                 head = {"Authorization": f"Bearer {me['mcp']}", "X-Utatane-Session": str(c), "X-Utatane-Key": me["key"]}
                 async with aiohttp.request("POST", BASE + "/mcp/utatane", json=m, headers=head) as r:
                     b = (await r.json())["result"]
@@ -241,12 +241,22 @@ async def main():
             check("one that asks the user is named so", "user's answer" in r[1], r)
             await say(o, "steps 8")
             await works(o)
-            await send(id=o, text="PEACH", when="now")
-            await until(lambda: now["requests"])
-            await asyncio.sleep(2)
-            check("into another Project the user is asked, and told it is now", "すぐ" in now["requests"][0]["text"] and not claude("read", "PEACH") and not waits(o), now["requests"])
-            await do(do="decide", n=now["requests"][0]["n"], allow=True)
-            check("and it stays now", await until(lambda: claude("read", "PEACH")), waits(o))
+            r = await send(id=o, text="PEACH", when="now")
+            check("into another Project too, with no one asked", not r[0] and "between two steps" in r[1] and await until(lambda: claude("read", "PEACH")), r)
+            check("once, and marked as from whom", len(claude("read", "PEACH")) == 1 and f"セッション #{c} " in claude("read", "PEACH")[0]["text"] and await until(lambda: not waits(o), 1), claude("read", "PEACH"))
+            await rests(o)
+            r = await send(id=o, text="QUINCE")
+            check("at rest as well", not r[0] and await until(lambda: claude("turn", "QUINCE")) and len(claude("turn", "QUINCE")) == 1, r)
+            have = len(now["sessions"])
+            r = await send("start_session", task="MANGO", project="other")
+            check("a session starts there, once", not r[0] and await until(lambda: claude("turn", "MANGO")) and len(now["sessions"]) == have + 1 and len(claude("turn", "MANGO")) == 1, r)
+            n = max(s["id"] for s in now["sessions"])
+            check("in that Project, told who began it", of(n)["project"] == of(o)["project"] != of(c)["project"] and f"セッション #{c} からの依頼" in claude("turn", "MANGO")[0]["text"], of(n))
+            for _ in range(3):
+                await send("start_session", task="MANGO", project="other")
+            r = await send("start_session", task="MANGO", project="other")
+            check("four at one time, in any Project", r[0] and "already running" in r[1] and len(now["sessions"]) == have + 4, r)
+            check("a page of an older version does no harm", now["requests"] == [] and await do(do="decide", n=1, allow=True) == 422 and await do(do="unqueue", n=0) != 422)
             task.cancel()
     finally:
         p.kill()

@@ -1,7 +1,7 @@
 //! What the core offers to the agents themselves, as an MCP server named `utatane`.
 //!
-//! Within a Project an agent may do these things by itself. Anything reaching into
-//! another Project waits for the user, and so does nothing until they press a button.
+//! An agent may do these things by itself, in any Project. What another agent's own
+//! CLI asks before it acts still goes to the user.
 use crate::session::{Doing, Kind, Session, State};
 use crate::store::{self, App};
 use crate::{queue, quota, talk, web};
@@ -16,21 +16,6 @@ const HIRED: usize = 4;
 /// Messages one session may send in an hour, so that two agents cannot talk forever.
 const HOURLY: usize = 30;
 
-/// Something an agent wants and only the user may allow.
-#[derive(Serialize, Clone)]
-pub struct Request {
-    pub n: u32,
-    pub text: String,
-    #[serde(skip)]
-    act: Act,
-}
-
-#[derive(Clone)]
-enum Act {
-    Send { to: u32, text: String, by: String, now: bool },
-    Start { project: u32, kind: Kind, task: String, by: u32 },
-}
-
 /// A local port opened to the user's own devices, until its session closes.
 #[derive(Serialize, Deserialize, Clone, PartialEq)]
 pub struct Share {
@@ -42,7 +27,6 @@ pub struct Share {
 
 #[derive(Default)]
 pub struct Desk {
-    pub requests: std::sync::Mutex<Vec<Request>>,
     pub shares: std::sync::Mutex<Vec<Share>>,
     /// Who was started by an agent.
     hired: std::sync::Mutex<Vec<u32>>,
@@ -64,8 +48,8 @@ fn list() -> Value {
     json!([
         tool("list_sessions", "List the agent sessions running in the user's utatane, with ids, titles and what each is doing. Yours is marked. By default only your own Project.", json!({"all": {"type": "boolean", "description": "Every Project"}}), json!([])),
         tool("read_session", "Read the latest messages of another session in your Project.", json!({"id": id, "count": {"type": "integer", "minimum": 1, "maximum": 30, "description": "How many messages. Default 6."}}), json!(["id"])),
-        tool("send_message", "Send a message to another agent session. It is delivered when that agent is at rest, waking it if needed, and marked as coming from you. A session in another Project gets it only after the user allows it.", json!({"id": id, "text": {"type": "string"}, "when": {"type": "string", "enum": ["rest", "now"], "description": "rest, the default: when its work is done. now: it reads the message between two steps of the work under way, which goes on. Use now only for what cannot wait, such as a correction to what it is doing; anything else distracts it."}}), json!(["id", "text"])),
-        tool("start_session", "Start a new agent session with a task of its own. It knows nothing of your conversation, so state everything it needs. It is asked to report back to you with send_message. Another Project needs the user's permission.", json!({"task": {"type": "string"}, "kind": kind, "project": {"type": "string", "description": "Name of another Project. Yours if omitted."}}), json!(["task"])),
+        tool("send_message", "Send a message to another agent session. It is delivered when that agent is at rest, waking it if needed, and marked as coming from you.", json!({"id": id, "text": {"type": "string"}, "when": {"type": "string", "enum": ["rest", "now"], "description": "rest, the default: when its work is done. now: it reads the message between two steps of the work under way, which goes on. Use now only for what cannot wait, such as a correction to what it is doing; anything else distracts it."}}), json!(["id", "text"])),
+        tool("start_session", "Start a new agent session with a task of its own. It knows nothing of your conversation, so state everything it needs. It is asked to report back to you with send_message.", json!({"task": {"type": "string"}, "kind": kind, "project": {"type": "string", "description": "Name of another Project. Yours if omitted."}}), json!(["task"])),
         tool("resume_later", "Send yourself a message at a later time, for example to go on once the usage limit has lifted. The session is woken by itself; nothing has to stay open. Finish your turn after calling this. It replaces an earlier one of yours.", json!({"text": {"type": "string", "description": "What to tell you then"}, "after_limit": {"type": "boolean", "description": "When the current usage limit window resets"}, "at": {"type": "string", "description": "Or a time, RFC 3339 in UTC, like 2026-12-24T03:00:00Z"}, "minutes": {"type": "integer", "minimum": 1, "description": "Or so many minutes from now"}}), json!(["text"])),
         tool("share_local", "Open a web server running on this PC's localhost to the user's own devices, such as their phone, and get the https URL to give them. It is reachable only inside the user's private Tailscale network, never from the internet. It closes with this session. If the page says the host is not allowed, add the URL's host to the dev server's allowed hosts.", json!({"port": {"type": "integer", "minimum": 1, "maximum": 65535}, "stop": {"type": "boolean", "description": "Close it again"}}), json!(["port"])),
     ])
@@ -150,11 +134,6 @@ async fn call(app: &Arc<App>, me: &Arc<Session>, name: &str, a: &Value) -> Resul
                 _ => return Err("when is rest or now".into()),
             };
             allowed(app, me)?;
-            if s.project != me.project {
-                let how = if now { "、作業の終わりを待たずにすぐ" } else { "" };
-                let what = format!("{} が「{}」へ{how}送ろうとしています:\n{t}", from(), title(&s));
-                return ask(app, me, what, Act::Send { to: s.id, text: t.into(), by: from(), now }).await;
-            }
             // As it is before the message, which may change it.
             let how = arrives(&s, now);
             deliver(app, s.id, t, &from(), now)?;
@@ -171,11 +150,6 @@ async fn call(app: &Arc<App>, me: &Arc<Session>, name: &str, a: &Value) -> Resul
                 Some(n) => app.projects.lock().unwrap().iter().find(|p| p.name.eq_ignore_ascii_case(n)).map(|p| p.id).ok_or("no such Project")?,
             };
             allowed(app, me)?;
-            if project != me.project {
-                let to = app.projects.lock().unwrap().iter().find(|p| p.id == project).map(|p| p.name.clone()).unwrap_or_default();
-                let what = format!("{} が Project「{to}」で新しいセッションを始めようとしています:\n{task}", from());
-                return ask(app, me, what, Act::Start { project, kind, task: task.into(), by: me.id }).await;
-            }
             hire(app, project, kind, task, me.id).await.map(|id| format!("Started as session {id}. Its report comes to you as a new message; do not wait for it in this turn."))
         }
         "resume_later" => {
@@ -247,38 +221,6 @@ async fn hire(app: &Arc<App>, project: u32, kind: Kind, task: &str, by: u32) -> 
     let task = format!("[utatane: セッション #{by} からの依頼。終わったら utatane の send_message で id {by} に結果を伝えること]\n{task}");
     queue::add(app, i.id, &task, None, false, Some(format!("#{by}")))?;
     Ok(i.id)
-}
-
-async fn ask(app: &Arc<App>, me: &Session, text: String, act: Act) -> Result<String, String> {
-    let n = app.fresh_id();
-    {
-        let mut r = app.desk.requests.lock().unwrap();
-        if r.len() >= 20 {
-            return Err("too many requests are waiting for the user".into());
-        }
-        r.push(Request { n, text: text.clone(), act });
-    }
-    app.home.touch();
-    let (app, id, text) = (app.clone(), me.id, text.chars().take(160).collect::<String>());
-    tokio::spawn(async move { store::announce(&app, id, "許可の確認", &text).await });
-    Ok("The user is being asked. If they allow it, it happens by itself; go on without waiting.".into())
-}
-
-/// The user's own decision.
-pub async fn decide(app: &Arc<App>, n: u32, allow: bool) -> Result<(), String> {
-    let r = {
-        let mut all = app.desk.requests.lock().unwrap();
-        let i = all.iter().position(|r| r.n == n).ok_or("この確認はもう終わっています")?;
-        all.remove(i)
-    };
-    app.home.touch();
-    if !allow {
-        return Ok(());
-    }
-    match r.act {
-        Act::Send { to, text, by, now } => deliver(app, to, &text, &by, now),
-        Act::Start { project, kind, task, by } => hire(app, project, kind, &task, by).await.map(|_| ()),
-    }
 }
 
 async fn tailscale(a: &[&str]) -> Result<String, String> {
