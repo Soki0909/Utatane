@@ -1,6 +1,7 @@
 // Takes the pictures in the README. Everything in them is made up: the home folder,
 // the conversations, and the agents: shells that print a few lines. No CLI is started for
-// them, and the page is told that they are Claude and how much is left of each limit.
+// them, and the page is told that they are Claude, with a conversation each, and how much
+// is left of each limit.
 //   NODE_PATH=<node_modules with playwright-core> node bench/shots.cjs [folder for pictures]
 // UTATANE_EXE names another build.
 const { chromium } = require('playwright-core'), { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path')
@@ -47,7 +48,7 @@ const env = { ...process.env, USERPROFILE: home }; delete env.CODEX_HOME; delete
 const made = () => {
   const Real = WebSocket, now = Date.now() / 1000, w = (name, left, reset) => ({ name, left, reset: now + reset })
   const quota = { claude: { at: now, windows: [w('5時間', 62, 7900), w('週', 71, 324000)] }, codex: { at: now, windows: [w('5時間', 88, 12000), w('週', 54, 270000)] }, agy: { at: now, windows: [w('Gemini 5時間', 97, 9000), w('Gemini 週', 80, 400000)] } }
-  const fix = t => { const m = JSON.parse(t); for (const s of m.sessions) if (s.kind === 'shell') s.kind = 'claude'; return JSON.stringify({ ...m, quota }) }
+  const fix = t => { const m = JSON.parse(t); for (const s of m.sessions) if (s.kind === 'shell') Object.assign(s, { kind: 'claude', conversation: `made-up-${s.id}` }); return JSON.stringify({ ...m, quota }) }
   window.WebSocket = class extends Real { set onmessage(f) { super.onmessage = this.url.endsWith('/live') ? e => f({ data: fix(e.data) }) : f } }
 }
 ;(async () => {
