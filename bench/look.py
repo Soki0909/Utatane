@@ -11,6 +11,7 @@ import time
 
 import aiohttp
 from agents import BASE, PORT, ROOT, Pane, ready
+import core
 from core import check
 
 
@@ -65,3 +66,4 @@ async def main():
 
 
 asyncio.run(main())
+sys.exit(0 if core.OK else 1)

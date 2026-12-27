@@ -16,6 +16,7 @@ from pathlib import Path
 import aiohttp
 import psutil
 from agents import BASE, PORT, ROOT, Pane
+import core
 from core import check, mem
 
 NAME = "probe-should-not-exist.txt"
@@ -214,3 +215,4 @@ async def main():
 
 if __name__ == "__main__":
     asyncio.run(main())
+    sys.exit(0 if core.OK else 1)
