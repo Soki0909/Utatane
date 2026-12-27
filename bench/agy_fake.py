@@ -15,6 +15,7 @@ from pathlib import Path
 
 import aiohttp
 from core import ROOT, check
+import core
 
 PORT = 18817
 BASE = f"http://127.0.0.1:{PORT}"
@@ -259,3 +260,4 @@ async def main():
 
 
 asyncio.run(main())
+sys.exit(0 if core.OK else 1)
