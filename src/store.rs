@@ -111,6 +111,8 @@ pub struct App {
     pub quota: Mutex<HashMap<Kind, Quota>>,
     /// Held while agy starts to answer something of ours, so that only one does.
     pub asking_agy: tokio::sync::Mutex<()>,
+    /// Held while its limits are to be asked for, or are.
+    pub wants_agy: tokio::sync::Mutex<()>,
     pub desk: Desk,
     /// When a CLI was last asked for its limits without being told to.
     pub asked: Mutex<HashMap<Kind, u64>>,

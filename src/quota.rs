@@ -97,12 +97,17 @@ pub fn codex(app: &App, r: &Value) {
     heard(app, Kind::Codex, v);
 }
 
-/// Starts the CLI for a few seconds, so only when someone is looking.
+/// Starts the CLI for a few seconds, so only when someone is looking, and once no agy is
+/// at work. However often it is asked for meanwhile, it goes once.
 pub async fn agy(app: Arc<App>) {
-    let Ok(_one) = app.asking_agy.try_lock() else { return };
-    if crate::agy::at_work(&app, None) {
-        return;
-    }
+    let Ok(_wish) = app.wants_agy.try_lock() else { return };
+    // The other lock is taken only to start, for messages do not go while it is held.
+    let _one = loop {
+        if let Some(one) = app.asking_agy.try_lock().ok().filter(|_| !crate::agy::at_work(&app, None)) {
+            break one;
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    };
     let mut c = tokio::process::Command::new("agy.exe");
     c.arg("usage").current_dir(&app.data).stdin(std::process::Stdio::null());
     c.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW).kill_on_drop(true);
@@ -122,7 +127,7 @@ pub fn keep_fresh(app: &Arc<App>) {
         }
         due
     };
-    if !crate::agy::at_work(app, None) && old(Kind::Agy, 15) {
+    if old(Kind::Agy, 15) {
         tokio::spawn(agy(app.clone()));
     }
     // Its server may have to start for this, and ends a minute later.

@@ -1,5 +1,6 @@
 """What the real agy does too rarely to wait for: it fails, dies, asks twice, leaves work
-running, or asks whether to trust a folder. A script stands in for it, so this costs
+running, or asks whether to trust a folder. And that its limits are asked for once it is
+at rest, not dropped. A script stands in for it, so this costs
 nothing. Needs aiohttp, and rustc for the stand-in.
 
     python bench/agy_fake.py
@@ -28,6 +29,9 @@ FORWARD = """fn main() {
 FAKE = r'''
 import base64, json, os, sys, threading, time, urllib.request
 def note(t): open("heard.txt", "a").write(t + "\n")
+if sys.argv[1] == "usage":
+    note("usage"); time.sleep(2)
+    print(f"Gemini Models\tWeekly Limit Remaining\t{90 - len(open('heard.txt').readlines())}%\t"); sys.exit(0)
 if sys.argv[1] != "acp":
     osc = lambda s: print(f"\x1b]7501;{s}\x07", end="", flush=True)
     note("screen")
@@ -129,6 +133,31 @@ async def main():
 
             await say("hi")
             check("a message is worked on and the session sleeps on", await until(lambda: of()["hosted"]) and await rests() and not waits(), of())
+            # Its limits, for which another agy has to start.
+            asked, left = (lambda: heard(data).count("usage")), (lambda: [w["left"] for w in now["quota"].get("agy", {}).get("windows", [])])
+            async def limits():
+                async with h.post("/api/quota", json={}) as r:
+                    await r.read()
+            await say("long")
+            await until(lambda: of()["hosted"] and not waits())
+            async with h.get("/api/memory") as r:
+                await r.read()
+            await asyncio.sleep(2.5)
+            check("its limits are not asked for while it works", asked() == 0 and not left())
+            for _ in range(3):
+                await limits()
+            await do(do="queue", id=2, text="more", now=True)
+            check("a message goes on past the question that waits", await until(lambda: '"more"' in heard() and not waits()) and of()["hosted"] and asked() == 0, waits())
+            await do(do="queue", id=2, text="enough", now=True)
+            check("they are once it is at rest", await until(lambda: left() == [89]) and not of()["hosted"], left())
+            await asyncio.sleep(4)
+            check("and only once, however often it was wished", asked() == 1, asked())
+            had = heard().count('"soon"')
+            await say("soon")
+            await until(lambda: heard().count('"soon"') > had)
+            await limits()
+            check("asked just as its work ends, they come too", await until(lambda: left() == [88]) and asked() == 2, (left(), asked()))
+            await rests()
             await say("refuse")
             check("one that never began is kept, with the reason", await until(lambda: waits() and waits()[0]["failed"]) and "no quota" in waits()[0]["failed"] and await rests(), waits())
             await do(do="unqueue", n=waits()[0]["n"])
@@ -169,7 +198,7 @@ async def main():
             for q in waits():
                 await do(do="unqueue", n=q["n"])
             await soon("enough")
-            check("the work ends with the last of them", await rests() and not waits() and heard().count('"more"') == 1, waits())
+            check("the work ends with the last of them", await rests() and not waits() and heard().count('"more"') == 2, waits())
             await say("ask")
             await until(lambda: of()["ask"])
             await soon("held")
