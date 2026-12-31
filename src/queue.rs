@@ -283,8 +283,8 @@ pub async fn work(app: Arc<App>) {
 
 /// `false`: not now, try again later.
 async fn send(app: &Arc<App>, s: &Arc<Session>, q: &Queued) -> Result<bool, String> {
+    let why = "起動の途中で終了しました";
     if s.take_refusal() {
-        let why = "起動の途中で終了しました";
         // Else the next one would start it again, and bring the same question back.
         for x in app.queue.lock().unwrap().iter_mut().filter(|x| x.session == s.id && x.n != q.n && x.failed.is_none()) {
             x.failed = Some(why.into());
@@ -303,7 +303,8 @@ async fn send(app: &Arc<App>, s: &Arc<Session>, q: &Queued) -> Result<bool, Stri
     if (q.at.is_some() || q.now && s.broke_off()) && s.is_live() && s.sleep().is_err() {
         return Ok(false);
     }
-    if !s.is_live() {
+    let waking = !s.is_live();
+    if waking {
         for _ in 0..50 {
             if s.stopped() {
                 break;
@@ -323,11 +324,15 @@ async fn send(app: &Arc<App>, s: &Arc<Session>, q: &Queued) -> Result<bool, Stri
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
+    if waking && s.info().state == State::Exited {
+        s.take_refusal();
+        return Err(why.into());
+    }
     // It asks something first. The message waits, and goes once the user has answered.
     if s.is_live() && !s.is_ready() {
         return Ok(false);
     }
-    if s.kind == Kind::Claude && s.asks_how_to_resume() && s.turns() == 0 {
+    if s.is_live() && s.kind == Kind::Claude && s.asks_how_to_resume() && s.turns() == 0 {
         return Err("再開の方法を尋ねられています。端末で選んでから、もう一度送ってください".into());
     }
     if !settled() {
