@@ -181,10 +181,13 @@ async def main():
             await say("left")
             ran = await until(lambda: of()["background"] == 1 and of()["doing"] == "idle")
             await say("wait", 4)
+            await say("wait behind its own work")
             async with h.post("/api/s/2/sleep", json={}) as r:
                 check("work left running keeps it awake", ran and r.status == 409 and of()["hosted"], of())
             await asyncio.sleep(2)
             check("and holds other agys back", of(4)["state"] == "asleep" and waits(4))
+            check("an agy with background work holds its own message too",
+                  any(q["text"] == "wait behind its own work" for q in waits()) and '"wait behind its own work"' not in heard())
             check("until it is over", await rests() and await until(lambda: of(4)["hosted"] or not waits(4)))
             await until(lambda: of(4)["state"] == "asleep" and not waits(4))
             soon = lambda t: do(do="queue", id=2, text=t, now=True)

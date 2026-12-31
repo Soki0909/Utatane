@@ -135,7 +135,7 @@ def screen():
         tell("thread/status/changed", threadId=id, status={"type": "idle"})
 
 
-log("start", args=ARGS)
+log("start", args=ARGS, pid=os.getpid())
 version = HERE / "version"
 if ARGS == ["--version"]:
     print("codex-cli", version.read_text())
