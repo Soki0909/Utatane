@@ -91,7 +91,7 @@ async fn main() {
     }
     let (mut port, mut ring_kb, mut extra) = (18800u16, 1024usize, vec![]);
     let mut quiet = false;
-    let (mut idle_s, mut low_mb) = (30 * 60, 1500);
+    let (mut idle_s, mut low_mb) = (10 * 60, 1500);
     let mut keep = true;
     let mut data = PathBuf::from(std::env::var_os("LOCALAPPDATA").expect("LOCALAPPDATA")).join("utatane");
     let mut a = std::env::args().skip(1);

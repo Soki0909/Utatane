@@ -77,11 +77,11 @@ Claude Code、Codex、Antigravity の CLI を 1 画面に並べて動かせま�
 <!-- /github-readme-svg -->
 </h4>
 
-30 分使っていないエージェントを終了し、メモリを空けます。会話は一覧に残り、最後の回答は休眠したまま読めます。「再開」を押すか文を送ると、4〜5 秒ほどで続きから始まります。
+10 分使っていないエージェントを終了し、メモリを空けます。会話は一覧に残り、最後の回答は休眠したまま読めます。「再開」を押すか文を送ると、4〜5 秒ほどで続きから始まります。
 
 <p>
 <!-- github-readme-svg:memory -->
-<picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/memory-narrow-dark.svg"><img src="docs/readme/memory-narrow-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/memory-compact-dark.svg"><img src="docs/readme/memory-compact-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/memory-mid-dark.svg"><img src="docs/readme/memory-mid-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/memory-dark.svg"><img src="docs/readme/memory-light.svg" align="absbottom" alt="Claude の会話 1 つのメモリ（Utatane を含む）。起動中は 229 MB、休眠中は 3.3 MB。窓 1 つが 1 MB のビルで、起動中は 229 の窓が灯り、休眠中は 3.3 だけ残る。30 分使わないと休眠し、文を送ると 4〜5 秒ほどで再開する"></picture>
+<picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/memory-narrow-dark.svg"><img src="docs/readme/memory-narrow-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/memory-compact-dark.svg"><img src="docs/readme/memory-compact-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/memory-mid-dark.svg"><img src="docs/readme/memory-mid-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/memory-dark.svg"><img src="docs/readme/memory-light.svg" align="absbottom" alt="Claude の会話 1 つのメモリ（Utatane を含む）。起動中は 229 MB、休眠中は 3.3 MB。窓 1 つが 1 MB のビルで、起動中は 229 の窓が灯り、休眠中は 3.3 だけ残る。10 分使わないと休眠し、文を送ると 4〜5 秒ほどで再開する"></picture>
 <!-- /github-readme-svg -->
 </p>
 
@@ -157,7 +157,7 @@ Utatane 本体が CLI を端末ごと動かし、その画面を PC とスマホ
 
 <p>
 <!-- github-readme-svg:cycle -->
-<picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/cycle-narrow-dark.svg"><img src="docs/readme/cycle-narrow-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/cycle-compact-dark.svg"><img src="docs/readme/cycle-compact-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/cycle-mid-dark.svg"><img src="docs/readme/cycle-mid-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/cycle-dark.svg"><img src="docs/readme/cycle-light.svg" align="absbottom" alt="休眠と再開の流れとメモリの模式図。作業中と待機中は 229 MB。30 分使われないとプロセスを終了し、休眠中は 3.3 MB。文が届くと 4〜5 秒ほどで再開し、229 MB に戻る。鳥が高い屋根で働き、うとうとし、低い屋根に降りて眠り、起こされて高い屋根へ戻る"></picture>
+<picture><source media="(min-width: 481px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/cycle-narrow-dark.svg"><img src="docs/readme/cycle-narrow-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 480px), (min-width: 668px) and (max-width: 767px), (min-width: 932px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/cycle-compact-dark.svg"><img src="docs/readme/cycle-compact-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 667px), (min-width: 768px) and (max-width: 931px), (min-width: 1266px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/cycle-mid-dark.svg"><img src="docs/readme/cycle-mid-light.svg" width="100%" align="absbottom" alt=""></picture><picture><source media="(max-width: 1265px)" srcset="docs/readme/hide.svg" width="0" height="0"><source media="(prefers-color-scheme: dark)" srcset="docs/readme/cycle-dark.svg"><img src="docs/readme/cycle-light.svg" align="absbottom" alt="休眠と再開の流れとメモリの模式図。作業中と待機中は 229 MB。10 分使われないとプロセスを終了し、休眠中は 3.3 MB。文が届くと 4〜5 秒ほどで再開し、229 MB に戻る。鳥が高い屋根で働き、うとうとし、低い屋根に降りて眠り、起こされて高い屋根へ戻る"></picture>
 <!-- /github-readme-svg -->
 </p>
 
@@ -167,7 +167,7 @@ Utatane 本体が CLI を端末ごと動かし、その画面を PC とスマホ
 <!-- /github-readme-svg -->
 </p>
 
-PC の空きメモリが 1.5 GB を切ったときは、長く使っていない会話から 30 分を待たずに休眠します。
+PC の空きメモリが 1.5 GB を切ったときは、長く使っていない会話から 10 分を待たずに休眠します。
 
 <p>
 <!-- github-readme-svg:clis -->
