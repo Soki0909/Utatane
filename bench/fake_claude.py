@@ -3,7 +3,8 @@
 
 What it is told: `steps N` works for N steps of a second each; `asks` works and then asks;
 `trap` asks as soon as something is pasted into it at work; `deaf` never says it took that;
-`fails` ends in an error and shows a menu; `leaves` ends with something left running.
+`fails` ends in an error and shows a menu; `leaves` leaves something running;
+`interrupts` ends with an Interrupt instead of Stop.
 While there is a file `hold` beside it, a new one does not get past its start.
 """
 import ctypes
@@ -20,7 +21,7 @@ from pathlib import Path
 LOG = Path(__file__).resolve().parent / "claude.jsonl"
 E = os.environ
 lock = threading.Lock()
-state = {"working": False, "question": False, "queue": [], "text": "", "mode": ""}
+state = {"working": False, "question": False, "queue": [], "text": "", "mode": "", "background": False}
 
 
 def log(what, **more):
@@ -82,8 +83,12 @@ def turn(text):
     if state["mode"] == "fails":
         state["question"] = True
         return hook("StopFailure", last_assistant_message="limit")
+    if state["mode"] == "interrupts":
+        hook("Interrupt", reason="stop")
+        return log("interrupted")
+    state["background"] |= state["mode"] == "leaves"
     record("assistant", "done: " + text)
-    hook("Stop", background_tasks=[{}] if state["mode"] == "leaves" else [])
+    hook("Stop", background_tasks=[{"type": "shell"}] if state["background"] else [])
 
 
 def key(c):
@@ -103,6 +108,8 @@ def key(c):
         else:
             hook("UserPromptSubmit", prompt=text)
             state["queue"].append(text)
+    elif c == "\x15":
+        state["text"] = ""
     elif c not in "\r\x1b":
         state["text"] += c
 
@@ -113,7 +120,7 @@ k.GetStdHandle.restype = ctypes.c_void_p
 stdin = ctypes.c_void_p(k.GetStdHandle(-10))
 k.SetConsoleCP(65001)
 k.SetConsoleMode(stdin, 0x200)  # raw, with escape sequences
-log("start", key=E["UTATANE_KEY"], mcp=E["UTATANE_MCP_TOKEN"])
+log("start", pid=os.getpid(), key=E["UTATANE_KEY"], mcp=E["UTATANE_MCP_TOKEN"])
 while (LOG.parent / "hold").exists():
     time.sleep(0.05)
 hook("SessionStart")
