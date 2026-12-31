@@ -241,6 +241,8 @@ pub struct Info {
     pub state: State,
     pub doing: Doing,
     pub background: usize,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub draft: bool,
     pub ask: Option<Ask>,
     conversation: Option<String>,
     /// No screen to type into for now; what is sent waits in the queue.
@@ -269,7 +271,7 @@ pub fn agy() -> Res<PathBuf> {
 }
 
 /// The PATH we were started with comes first, which is how the tests put theirs before it.
-fn locate(exe: &str) -> Res<PathBuf> {
+pub(crate) fn locate(exe: &str) -> Res<PathBuf> {
     let c = CommandBuilder::new(exe);
     let paths = [std::env::var_os("PATH"), c.get_env("PATH").map(|p| p.to_os_string())];
     let all: Vec<PathBuf> = paths.iter().flatten().flat_map(|p| std::env::split_paths(p).collect::<Vec<_>>()).collect();
@@ -516,10 +518,6 @@ impl Session {
         self.inner.lock().unwrap().prompts
     }
 
-    pub fn broke_off(&self) -> bool {
-        self.inner.lock().unwrap().broke_off
-    }
-
     pub fn is_ready(&self) -> bool {
         self.inner.lock().unwrap().ready
     }
@@ -565,6 +563,7 @@ impl Session {
             && matches!(i.doing, Doing::Idle | Doing::Unknown)
             && i.ready
             && i.draft == 0
+            && (self.kind == Kind::Agy || i.asking.is_none())
             && i.started.elapsed().as_secs() >= after
             && i.last_output.elapsed().as_millis() >= 1500
             && i.typed.elapsed().as_secs() >= 3
@@ -587,6 +586,7 @@ impl Session {
     /// Text of ours may still be in the box, so nothing else is to be typed there.
     pub fn left_unsent(&self, text: &str) {
         self.inner.lock().unwrap().draft += text.chars().count();
+        self.home.touch();
     }
 
     /// Hands a message to agy, which works on one of ours. `None`: it has no such work.
@@ -601,10 +601,14 @@ impl Session {
         self.inner.lock().unwrap().hosted.is_some()
     }
 
-    /// Types for the user. Unlike `write` it is no sign of somebody being there.
-    pub fn put(&self, d: Vec<u8>) -> Res<()> {
+    /// Only type into a ready prompt. Output may echo the paste before Enter.
+    pub fn put_at_rest(&self, d: Vec<u8>) -> Res<bool> {
         let i = self.inner.lock().unwrap();
-        i.live.as_ref().ok_or("not running")?.input.try_send(d).map_err(|_| "terminal is not reading input".into())
+        if i.state != State::Live || !i.ready || !matches!(i.doing, Doing::Idle | Doing::Unknown)
+            || i.ask.is_some() || i.asking.is_some() || i.draft > 0 {
+            return Ok(false);
+        }
+        i.live.as_ref().ok_or("not running")?.input.try_send(d).map(|_| true).map_err(|_| "terminal is not reading input".into())
     }
 
     /// A message of ours goes to agy without a screen. Its progress is shown in place of one.
@@ -693,6 +697,10 @@ impl Session {
     pub fn environment(&self) -> [(&'static str, String); 4] {
         let h = &self.home;
         [("UTATANE_URL", h.url.clone()), ("UTATANE_SESSION", self.id.to_string()), ("UTATANE_KEY", self.key.clone()), ("UTATANE_MCP_TOKEN", h.mcp_token.clone())]
+    }
+
+    pub fn has_draft(&self) -> bool {
+        self.inner.lock().unwrap().draft > 0
     }
 
     pub fn background(&self) -> usize {
@@ -804,6 +812,7 @@ impl Session {
             state: i.state,
             doing: i.doing,
             background: i.background,
+            draft: self.kind != Kind::Shell && i.draft > 0,
             conversation: i.native.clone(),
             hosted: i.hosted.is_some(),
             quiet_s: i.last_output.elapsed().as_secs(),
@@ -880,7 +889,8 @@ impl Session {
         let mut i = self.inner.lock().unwrap();
         // One just before the question may still be on its way.
         if i.asking.as_ref().is_some_and(|a| a.0.elapsed().as_millis() > 200) {
-            i.set(Doing::Working, 0);
+            let left = i.background;
+            i.set(Doing::Working, left);
             self.home.touch();
         }
     }
@@ -890,29 +900,30 @@ impl Session {
         if let Some(id) = m["session_id"].as_str().or(m["conversationId"].as_str()) {
             self.converse(id);
         }
-        let hosted = {
+        let (hosted, was, background) = {
             let mut i = self.inner.lock().unwrap();
             i.opened();
-            i.hosted.is_some()
+            // Claude reports background tasks at Stop, not midway through a turn.
+            let left = if self.kind == Kind::Claude { i.background } else { 0 };
+            (i.hosted.is_some(), i.doing, left)
         };
         let count = |k: &str| m[k].as_array().map_or(0, |a| a.len());
-        let was = self.inner.lock().unwrap().doing;
         match m["hook_event_name"].as_str().or(m["hookEventName"].as_str()).unwrap_or("") {
             "UserPromptSubmit" => {
                 self.inner.lock().unwrap().prompts += 1;
-                self.does(Doing::Working, 0)
+                self.does(Doing::Working, background)
             }
-            "Interrupt" => self.does(Doing::Idle, 0),
+            "Interrupt" => self.does(Doing::Idle, background),
             // A limit reached, or the service failing.
             "StopFailure" => {
-                self.done(0, m["last_assistant_message"].as_str().unwrap_or("エラーで止まりました").into());
                 self.inner.lock().unwrap().broke_off = true;
+                self.done(0, m["last_assistant_message"].as_str().unwrap_or("エラーで止まりました").into());
             }
             // Another tool may end while the question stands.
             "PostToolUse" | "PostToolUseFailure" => {
                 let same = self.inner.lock().unwrap().asking.as_ref().is_some_and(|a| a.1 == wanted(m));
                 if same || was == Doing::Waiting && self.inner.lock().unwrap().asking.is_none() {
-                    self.does(Doing::Working, 0);
+                    self.does(Doing::Working, background);
                 }
             }
             "PermissionRequest" => {
@@ -1075,6 +1086,7 @@ impl Session {
                 }
                 i.ask = None;
                 i.asking = None;
+                i.background = 0;
                 i.ended = crate::quota::now();
                 i.live.take()
             };
@@ -1261,7 +1273,24 @@ impl Session {
         if self.kind == Kind::Shell {
             return Err("シェルは休眠できません".into());
         }
+        self.sleep_with(&mut self.inner.lock().unwrap())
+    }
+
+    /// Timed sends may need a fresh prompt, but only an unattended one.
+    pub fn prepare_delivery(&self, timed: bool, now: bool) -> bool {
         let mut i = self.inner.lock().unwrap();
+        let restart = timed && (self.kind == Kind::Codex || i.background == 0 || i.broke_off) || now && i.broke_off;
+        if i.state != State::Live || !restart {
+            return true;
+        }
+        if i.ask.is_some() || i.asking.is_some() || i.doing == Doing::Waiting
+            || i.doing == Doing::Working && (self.kind == Kind::Codex || i.last_output.elapsed().as_secs() < 60) {
+            return false;
+        }
+        self.sleep_with(&mut i).is_ok()
+    }
+
+    fn sleep_with(&self, i: &mut Inner) -> Res<()> {
         if i.live.is_none() {
             return Err("動いていません".into());
         }
@@ -1295,6 +1324,7 @@ impl Session {
             }
         }
         i.state = State::Asleep;
+        i.background = 0;
         if let Some(l) = &i.live {
             l.job.kill();
         }

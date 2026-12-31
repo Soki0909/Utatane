@@ -239,22 +239,34 @@ export default function ({ $, el, icon, ib, kind, copy, api, run, KIND, project,
 
   // ---- messages to send later
 
+  const repeatLabel = { daily: '毎日', weekdays: '平日', weekly: '毎週' }
   function goes(q) {
+    if (q.repeat) {
+      const next = (q.repeat.local_at || '').replace('T', ' ')
+      return `${repeatLabel[q.repeat.rule]} · ${q.failed ?? `次は ${next || stamp(q.at)}（PC の時刻）`}`
+    }
     const s = by(q.session)
     if (q.sending) return '渡しました。読まれるのを待っています'
-    if (q.at) return `${stamp(q.at)} に送信`
-    if (!q.now) return '手が空き次第送信'
-    if (s?.ask) return '回答のあとに送信'
-    if (s?.state !== 'live' || s.doing !== 'working') return 'すぐ送信'
-    return s.kind === 'agy' && !s.hosted || /^[/!]/.test(q.text) ? '作業の途中では渡せないため、手が空き次第送信' : '作業の区切りで送信'
+    if (q.ci) return `PR #${q.ci} の検査の終わり待ち`
+    const when = q.at ? `${stamp(q.at)} に送信` : q.now ? 'すぐ送信' : '手が空き次第送信'
+    const withReason = reason => q.at ? `${when} · ${reason}` : reason
+    if (s && live().quota[s.kind]?.windows.some(w => (!w.name.includes(' ') || w.name.startsWith('Gemini')) && w.left < 0.5 && w.reset * 1000 > Date.now())) return withReason('使用制限の解除待ち')
+    if (s?.state !== 'live') return when
+    if (s.ask || s.doing === 'waiting') return withReason('回答待ち')
+    if (s.draft) return withReason('書きかけの入力待ち')
+    if (s.doing === 'working') {
+      return withReason(q.now && (s.kind !== 'agy' || s.hosted) && !/^[/!]/.test(q.text) ? '作業の区切りで送信' : '作業の終了待ち')
+    }
+    if (s.kind === 'agy' && s.background) return withReason('裏の作業の終了待ち')
+    return when
   }
   function jobs() {
     const { queue, shares, wishes, gone } = live()
     const to = q => by(q.session) ? `${project(by(q.session).project)?.name ?? ''} · ${label(by(q.session))}` : ''
     return [...wishes.length ? [el('h3', { textContent: `開始待ち ${wishes.length}件` })] : [], ...wishes.map((w, i) => el('div', { cls: 'job' }, el('small', { cls: 'dim', textContent: `${i + 1}番目 · ${project(w.project)?.name ?? ''} · ${KIND[w.kind]}${w.starting ? ' · 始めています' : ''}（${by(w.by) ? label(by(w.by)) : `#${w.by}`} から）` }),
       el('span', {}, !w.starting && ib('x', '開始を取り消す', run(() => command({ do: 'dismiss', n: w.n })))), el('p', { textContent: w.task }))),
-    ...wishes.length && queue.length ? [el('h3', { textContent: '送る文' })] : [], ...queue.map(q => el('div', { cls: 'job' }, el('small', { cls: q.failed ? 'bad' : 'dim', textContent: `${to(q)} ${q.failed ?? goes(q)}${q.by ? `（${q.by}）` : ''}` }),
-      el('span', {}, ...q.sending ? [] : [q.failed ? ib('redo', 'もう一度', run(() => command({ do: 'retry', n: q.n }))) : !q.now && ib('now', 'すぐ送る', run(() => command({ do: 'hurry', n: q.n }))), ib('name', '取り消して編集', run(() => edit(q))), ib('x', '取り消す', run(() => command({ do: 'cancel', n: q.n })))]), el('p', { textContent: q.text }))),
+    ...wishes.length && queue.length ? [el('h3', { textContent: '送る文' })] : [], ...queue.map(q => el('div', { cls: 'job' }, el('small', { cls: q.failed ? 'bad' : 'dim', textContent: `${to(q)} ${q.repeat ? goes(q) : q.failed ?? goes(q)}${q.by ? `（${q.by}）` : ''}` }),
+      el('span', {}, ...q.sending ? [] : [q.failed ? ib('redo', 'もう一度', run(() => command({ do: 'retry', n: q.n }))) : !q.now && !q.ci && !q.repeat && ib('now', 'すぐ送る', run(() => command({ do: 'hurry', n: q.n }))), !q.ci && ib('name', '取り消して編集', run(() => edit(q))), ib('x', '取り消す', run(() => command({ do: 'cancel', n: q.n })))]), el('p', { textContent: q.text }))),
     ...gone.length ? [el('h3', { textContent: '取り消した予約' })] : [], ...gone.toReversed().map(g => el('div', { cls: 'job' }, el('small', { cls: 'dim', textContent: `${to(g)}${g.at ? ` ${stamp(g.at)}` : ''}${g.by ? `（${g.by}）` : ''}${g.who ? ` ${g.who} が取り消しました` : ''}` }),
       el('span', {}, ib('restore', '元に戻す', run(() => command({ do: 'restore', n: g.n }))), g.who && ib('check', '確認した', run(() => command({ do: 'forget', n: g.n })))), el('p', { textContent: g.text }))),
     ...shares.length ? [el('h3', { textContent: '自分の端末に公開中の画面' })] : [], ...shares.map(s => el('div', { cls: 'job' }, el('a', { textContent: `localhost:${s.port}`, href: s.url, target: '_blank', rel: 'noopener noreferrer' }), ib('x', '公開を止める', run(() => command({ do: 'unshare', at: s.at })))))]
@@ -263,21 +275,27 @@ export default function ({ $, el, icon, ib, kind, copy, api, run, KIND, project,
   async function edit(q) {
     await command({ do: 'unqueue', n: q.n })
     const d = later(q.session), t = q.at && new Date(q.at * 1000 - new Date().getTimezoneOffset() * 60000)
-    keepLater(q.session, { text: d.text ? `${d.text}\n${q.text}` : q.text, when: q.at * 1000 > Date.now() ? 'at' : q.now ? 'soon' : 'now', at: t ? t.toISOString().slice(0, 16) : '' })
+    keepLater(q.session, { text: d.text ? `${d.text}\n${q.text}` : q.text, when: q.repeat || q.at * 1000 > Date.now() ? 'at' : q.now ? 'soon' : 'now', at: q.repeat?.local_at || (t ? t.toISOString().slice(0, 16) : ''), repeat: q.repeat?.rule })
     show(q.session); go('予約'); body.querySelector('textarea')?.focus()
   }
   const later = id => JSON.parse(localStorage[`later${id}`] ?? '{}'), keepLater = (id, d) => { d.text ? localStorage[`later${id}`] = JSON.stringify(d) : delete localStorage[`later${id}`] }
   VIEWS.予約 = () => {
     token++
     const s = focused(), list = el('div'), t = el('textarea', { rows: 3, placeholder: '送る内容', ariaLabel: '送る内容' }), at = el('input', { type: 'datetime-local', ariaLabel: '時刻', hidden: true })
-    const w = el('select', { ariaLabel: '送る時', onchange: () => { at.hidden = w.value !== 'at' } }, ...[['now', '手が空いたら'], ['soon', 'すぐ（作業は止めない）'], ['limit', '使用制限が解けたら'], ['at', '時刻を指定']].map(([v, x]) => el('option', { value: v, textContent: x })))
-    const d = s ? later(s.id) : {}, keep = () => keepLater(s.id, { text: t.value, when: w.value, at: at.value })
-    if (d.text) { t.value = d.text; w.value = d.when; at.value = d.at; at.hidden = d.when !== 'at' }
+    const w = el('select', { ariaLabel: '送る時' }, ...[['now', '手が空いたら'], ['soon', 'すぐ（作業は止めない）'], ['limit', '使用制限が解けたら'], ['at', '時刻を指定']].map(([v, x]) => el('option', { value: v, textContent: x })))
+    const repeat = el('select', { ariaLabel: '繰り返し' }, ...[['', '1 回'], ...Object.entries(repeatLabel)].map(([value, textContent]) => el('option', { value, textContent })))
+    const pc = el('small', { cls: 'dim', textContent: '繰り返しの時刻は PC の現地時刻です' })
+    const recurring = () => w.value === 'at' && repeat.value
+    const showTime = () => { at.hidden = repeat.hidden = w.value !== 'at'; pc.hidden = !recurring() }
+    w.onchange = repeat.onchange = showTime
+    const d = s ? later(s.id) : {}, keep = () => keepLater(s.id, { text: t.value, when: w.value, at: at.value, repeat: repeat.value })
+    if (d.text) { t.value = d.text; w.value = d.when; at.value = d.at; repeat.value = d.repeat ?? '' }
+    showTime()
     body.replaceChildren(...s && s.kind !== 'shell' ? [el('form', { oninput: keep, cls: 'later', onsubmit: run(async e => {
       e.preventDefault()
-      await command({ do: 'queue', id: s.id, text: t.value, now: w.value === 'soon', after_limit: w.value === 'limit', at: w.value === 'at' ? Math.floor(new Date(at.value) / 1000) : null })
+      await command({ do: 'queue', id: s.id, text: t.value, now: w.value === 'soon', after_limit: w.value === 'limit', at: w.value === 'at' && !recurring() ? Math.floor(new Date(at.value) / 1000) : null, ...(recurring() ? { repeat: repeat.value, repeat_at: at.value } : {}) })
       t.value = ''; keep()
-    }) }, el('small', { textContent: `${label(s)} に送る` }), t, w, at, el('button', { cls: 'go', textContent: '予約する' }))] : [el('p', { cls: 'none', textContent: 'AIのセッションを選ぶと、送る内容を予約できます' })], list)
+    }) }, el('small', { textContent: `${label(s)} に送る` }), t, w, at, repeat, pc, el('button', { cls: 'go', textContent: '予約する' }))] : [el('p', { cls: 'none', textContent: 'AIのセッションを選ぶと、送る内容を予約できます' })], list)
     jobs.box = list; list.replaceChildren(...jobs())
   }
 

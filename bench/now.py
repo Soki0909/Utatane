@@ -162,19 +162,60 @@ async def main():
             check("nor typed again", len(claude("ignored", "DATE")) == 1)
 
             f = await start("claude")
+            pids = lambda: [e["pid"] for e in claude("start") if e["session"] == str(f)]
+            due = lambda: int(time.time()) + 2
+
+            async def timed(i, t):
+                at = due()
+                assert await do(do="queue", id=i, text=t, at=at) == 204
+                return at
+
             await say(f, "leaves")
-            await until(lambda: of(f)["background"] == 1)
-            await say(f, "rest")
-            await asyncio.sleep(5)
-            held = len(waits(f)) == 1
-            await do(do="hurry", n=waits(f)[0]["n"])
-            check("now does not wait for what runs behind", held and await until(lambda: claude("turn", "rest")))
+            assert await until(lambda: of(f)["background"] == 1)
+            first = pids()
+            await say(f, "rest-with-background")
+            check("ordinary delivery leaves the background work alone",
+                  await until(lambda: claude("turn", "rest-with-background") and of(f)["background"] == 1)
+                  and pids() == first)
+            await say(f, "now-with-background", now=True)
+            check("now still delivers without waiting for background work",
+                  await until(lambda: claude("turn", "now-with-background") and of(f)["background"] == 1)
+                  and pids() == first)
+
+            await say(f, "interrupts")
+            assert await until(lambda: any(e["session"] == str(f) for e in claude("interrupted")))
+            check("Interrupt keeps the last Stop's background count", of(f)["background"] == 1)
+            await timed(f, "scheduled-after-interrupt")
+            check("a scheduled message after Interrupt keeps the same CLI",
+                  await until(lambda: claude("turn", "scheduled-after-interrupt")) and pids() == first)
             await rests(f)
+
+            at = await timed(f, "scheduled-after-draft")
+            await keys(f, b"draft")
+            assert await until(lambda: of(f).get("draft"))
+            await asyncio.sleep(4)
+            check("a due message leaves the draft and its time in place",
+                  any(q["at"] == at for q in waits(f)) and not claude("turn", "scheduled-after-draft") and pids() == first)
+            await keys(f, b"\x15")
+            assert await until(lambda: not of(f).get("draft"))
+            check("it goes after the draft is cleared without restarting",
+                  await until(lambda: claude("turn", "scheduled-after-draft")) and pids() == first)
+            await rests(f)
+
+            await say(f, "fails")
+            assert await until(lambda: of(f)["doing"] == "idle" and not waits(f) and of(f)["background"] == 0)
+            await timed(f, "scheduled-after-limit")
+            check("a due message restarts after a limit even with previous background work",
+                  await until(lambda: claude("turn", "scheduled-after-limit"), 30)
+                  and len(pids()) == len(first) + 1 and not log("claude.jsonl", "answered yes"))
+            await rests(f)
+
             await say(f, "fails")
             await until(lambda: of(f)["doing"] == "idle" and not waits(f))
-            began = len(claude("start"))
+            began = len(pids())
             await say(f, "again", now=True)
-            check("after a limit it starts afresh, past the menu", await until(lambda: claude("turn", "again")) and len(claude("start")) == began + 1 and not log("claude.jsonl", "answered yes"), claude("start")[began:])
+            check("now starts afresh after a limit, past the menu", await until(lambda: claude("turn", "again"))
+                  and len(pids()) == began + 1 and not log("claude.jsonl", "answered yes"))
 
             print("Codex")
             await do(do="add_project", root=str(work))
@@ -211,11 +252,32 @@ async def main():
             check("an older Codex gets it at the end", await until(lambda: waits(x) and not waits(x)[0]["now"]) and await until(lambda: codex("prompt", "LIME"), 30) and not codex("steer", "LIME"), waits(x))
             (fake / "old").unlink()
             await rests(x)
+            screens = len(codex("screen"))
+            servers = lambda: [e["pid"] for e in codex("start") if "app-server" in e["args"]]
+            shared = servers()
+            await say(x, "STEP until due")
+            assert await works(x)
+            at = await timed(x, "scheduled-codex")
+            await asyncio.sleep(4)
+            check("Codex keeps working when a reservation becomes due",
+                  of(x)["doing"] == "working" and len(codex("screen")) == screens
+                  and any(q["at"] == at for q in waits(x)) and not codex("prompt", "scheduled-codex"))
+            check("Codex opens its screen again once at rest and delivers the reservation",
+                  await until(lambda: codex("prompt", "scheduled-codex"), 30)
+                  and len(codex("screen")) == screens + 1 and servers() == shared)
+            await rests(x)
+
             await say(x, "APPROVE")
             await until(lambda: of(x)["ask"])
             await say(x, "KIWI", now=True)
             await asyncio.sleep(4)
             check("nothing is sent while Codex asks", len(waits(x)) == 1 and not codex("steer", "KIWI") and not codex("answer"), waits(x))
+            screens = len(codex("screen"))
+            at = await timed(x, "scheduled-at-question")
+            await asyncio.sleep(4)
+            check("a due message does not close a screen that asks for an answer",
+                  of(x)["ask"] and len(codex("screen")) == screens and any(q["at"] == at for q in waits(x))
+                  and not codex("prompt", "scheduled-at-question") and not codex("answer"), waits(x))
 
             print("between agents")
             await do(do="add_project", root=str(other))
@@ -236,9 +298,23 @@ async def main():
             check("an agent may send now, and is told how it arrives", not r[0] and "between two steps" in r[1] and await until(lambda: claude("read", "MELON")), r)
             r = await send(id=f, text="GRAPE")
             check("without a word it waits for the end", "at rest" in r[1] and await until(lambda: [(q["text"].endswith("GRAPE"), q["now"]) for q in waits(f)] == [(True, False)], 1), r)
+            await rests(f)
+            await say(f, "leaves")
+            assert await until(lambda: of(f)["background"] == 1)
+            same = pids()
+            r = await send(id=f, text="REPORT-BEHIND")
+            check("a report arrives while background work goes on",
+                  not r[0] and "while background work continues" in r[1]
+                  and await until(lambda: claude("turn", "REPORT-BEHIND")) and pids() == same, r)
+
             check("other words are refused", (await send(id=f, text="x", when="soon"))[0])
             r = await send(id=x, text="y", when="now")
             check("one that asks the user is named so", "user's answer" in r[1], r)
+            r = await send("queued_messages")
+            rows = [json.loads(line) for line in r[1].splitlines()] if not r[0] else []
+            check("queued_messages says why Codex is waiting",
+                  any(q["to"] == x and q.get("waiting") == "waiting for the user's answer" for q in rows), r)
+
             await say(o, "steps 8")
             await works(o)
             r = await send(id=o, text="PEACH", when="now")
