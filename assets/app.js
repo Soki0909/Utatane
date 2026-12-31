@@ -520,7 +520,7 @@ const launch = run(async () => {
     const last = u.failed ? `更新に失敗（${day}）: ${u.failed}` : u.to ? `前回の更新（${day}）: ${u.from} → ${u.to}` : ''
     return [el('form', { onsubmit: e => {
       e.preventDefault(); close()
-      run(async () => { await api('/options', { status_line: line.checked, consent: consent.checked, awake: awake.checked, args: Object.fromEntries(f.map(([k, t]) => [k, t.value.split('\n').map(x => x.trim()).filter(Boolean)]).filter(([, a]) => a.length)) }); say('設定を保存しました') })()
+      run(async () => { await api('/options', { status_line: line.checked, consent: consent.checked, awake: awake.checked, args: Object.fromEntries(f.map(([k, t]) => [k, t.value.split('\n').map(x => x.trim()).filter(Boolean)]).filter(([, a]) => a.length)) }); say('保存しました。引数は次に起動するセッションから使います') })()
     } }, el('p', { cls: 'dim', textContent: '起動時に渡す引数を1行に1つずつ書きます。' }), ...f.map(([k, t]) => el('label', {}, KIND[k], t)),
       el('label', { cls: 'check' }, line, 'Claudeの下に残り枠を表示する（残り枠の取得に必要）'),
       el('label', { cls: 'check' }, consent, 'Codexの起動時の質問（追加したフォルダの信頼、更新）を許可する'),
