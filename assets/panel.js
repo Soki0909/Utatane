@@ -242,11 +242,17 @@ export default function ({ $, el, icon, ib, kind, copy, api, run, KIND, project,
   function goes(q) {
     const s = by(q.session)
     if (q.sending) return '渡しました。読まれるのを待っています'
-    if (q.at) return `${stamp(q.at)} に送信`
-    if (!q.now) return '手が空き次第送信'
-    if (s?.ask) return '回答のあとに送信'
-    if (s?.state !== 'live' || s.doing !== 'working') return 'すぐ送信'
-    return s.kind === 'agy' && !s.hosted || /^[/!]/.test(q.text) ? '作業の途中では渡せないため、手が空き次第送信' : '作業の区切りで送信'
+    const when = q.at ? `${stamp(q.at)} に送信` : q.now ? 'すぐ送信' : '手が空き次第送信'
+    const withReason = reason => q.at ? `${when} · ${reason}` : reason
+    if (s && live().quota[s.kind]?.windows.some(w => (!w.name.includes(' ') || w.name.startsWith('Gemini')) && w.left < 0.5 && w.reset * 1000 > Date.now())) return withReason('使用制限の解除待ち')
+    if (s?.state !== 'live') return when
+    if (s.ask || s.doing === 'waiting') return withReason('回答待ち')
+    if (s.draft) return withReason('書きかけの入力待ち')
+    if (s.doing === 'working') {
+      return withReason(q.now && (s.kind !== 'agy' || s.hosted) && !/^[/!]/.test(q.text) ? '作業の区切りで送信' : '作業の終了待ち')
+    }
+    if (s.kind === 'agy' && s.background) return withReason('裏の作業の終了待ち')
+    return when
   }
   function jobs() {
     const { queue, shares, wishes, gone } = live()

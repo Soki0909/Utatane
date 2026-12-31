@@ -6,6 +6,7 @@ use crate::quota;
 use crate::session::{Doing, Kind, Session, State};
 use crate::store::{self, App};
 use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -53,6 +54,7 @@ pub struct Gone {
 
 /// How long the user may think again about their own.
 const REGRET: u64 = 600;
+const INPUT_CHANGED: &str = "送る途中で別の操作か確認がありました。入力欄に文が残っていれば、消してからもう一度送ってください";
 
 pub fn add(app: &App, session: u32, text: &str, at: Option<u64>, now: bool, by: Option<(u32, String)>) -> Result<u32, String> {
     let s = app.session(session).ok_or("セッションが見つかりません")?;
@@ -217,7 +219,7 @@ async fn cut_in(app: &App, s: &Session, q: &Queued) -> Result<bool, String> {
     // Enter would answer a question that came up meanwhile.
     if !s.put_at_work(b"\r".to_vec())? {
         s.left_unsent(&q.text);
-        return Err("送る途中で別の操作か確認がありました。入力欄に文が残っていれば、消してからもう一度送ってください".into());
+        return Err(INPUT_CHANGED.into());
     }
     // The hook gives us 5 seconds in all.
     for _ in 0..60 {
@@ -242,6 +244,7 @@ fn pasted(text: &str) -> Vec<u8> {
 
 /// Tries the first message of every session. One session never waits for another.
 pub async fn work(app: Arc<App>) {
+    let (mut waiting, mut drafts) = (HashSet::new(), HashMap::new());
     loop {
         tokio::time::sleep(Duration::from_secs(1)).await;
         let all: Vec<_> = app.sessions.lock().unwrap().values().cloned().collect();
@@ -256,13 +259,26 @@ pub async fn work(app: Arc<App>) {
             app.home.touch();
         }
         let mut first: Vec<Queued> = vec![];
-        for q in app.queue.lock().unwrap().iter().filter(|q| q.failed.is_none() && q.at.is_none_or(|t| t <= now)) {
+        for q in app.queue.lock().unwrap().iter().filter(|q| q.failed.is_none()) {
+            if !q.sending { waiting.insert(q.session); }
+            if q.at.is_some_and(|t| t > now) { continue; }
             match first.iter_mut().find(|f| f.session == q.session) {
                 Some(f) if q.now && !f.now => *f = q.clone(),
                 Some(_) => {}
                 None => first.push(q.clone()),
             }
         }
+        // A draft only matters in the queue while a message waits for this session.
+        drafts.retain(|id, _| waiting.contains(id));
+        let mut changed = false;
+        for id in waiting.drain() {
+            if let Some(s) = app.session(id) {
+                let draft = s.has_draft();
+                changed |= drafts.insert(id, draft) != Some(draft);
+            }
+        }
+        if changed { app.home.touch(); }
+
         for q in first {
             let Some(s) = app.session(q.session) else {
                 remove(&app, q.n);
@@ -300,7 +316,7 @@ async fn send(app: &Arc<App>, s: &Arc<Session>, q: &Queued) -> Result<bool, Stri
     }
     // A CLI stopped by a limit may be showing a menu, where typed text would choose
     // something. Starting it again brings a clean prompt.
-    if (q.at.is_some() || q.now && s.broke_off()) && s.is_live() && s.sleep().is_err() {
+    if !s.prepare_delivery(q.at.is_some(), q.now) {
         return Ok(false);
     }
     let waking = !s.is_live();
@@ -316,7 +332,7 @@ async fn send(app: &Arc<App>, s: &Arc<Session>, q: &Queued) -> Result<bool, Stri
         tokio::task::spawn_blocking(move || me.wake(address)).await.map_err(|e| e.to_string())??;
     }
     // Quiet for a moment, and long enough since the start to be reading its input.
-    let settled = || if q.now { s.settled_but_for_background(3) } else { s.settled(3) };
+    let settled = || s.settled_but_for_background(3);
     for _ in 0..120 {
         // At work it may take one sent now at any moment, so do not hold the place.
         if settled() || !s.is_live() || s.info().doing == Doing::Working || overtaken(app, q) {
@@ -336,9 +352,11 @@ async fn send(app: &Arc<App>, s: &Arc<Session>, q: &Queued) -> Result<bool, Stri
         return Err("再開の方法を尋ねられています。端末で選んでから、もう一度送ってください".into());
     }
     if !settled() {
-        // Restarted once already; from here on it is a message like any other.
-        if let Some(x) = app.queue.lock().unwrap().iter_mut().find(|x| x.n == q.n) {
-            x.at = None;
+        // A skipped restart keeps the time; a completed restart need not repeat.
+        if waking {
+            if let Some(x) = app.queue.lock().unwrap().iter_mut().find(|x| x.n == q.n) {
+                x.at = None;
+            }
         }
         return Ok(false);
     }
@@ -348,12 +366,17 @@ async fn send(app: &Arc<App>, s: &Arc<Session>, q: &Queued) -> Result<bool, Stri
         return Ok(true);
     }
     // A CLI may drop what is typed while it is still starting, hence the second try.
-    for paste in [true, false, true] {
+    for (attempt, paste) in [true, false, true].into_iter().enumerate() {
         if paste {
-            s.put(pasted(&q.text))?;
+            if !s.put_at_rest(pasted(&q.text))? {
+                return if attempt == 0 { Ok(false) } else { Err(INPUT_CHANGED.into()) };
+            }
             tokio::time::sleep(Duration::from_millis(400)).await;
         }
-        s.put(b"\r".to_vec())?;
+        if !s.put_at_rest(b"\r".to_vec())? {
+            s.left_unsent(&q.text);
+            return Err(INPUT_CHANGED.into());
+        }
         for _ in 0..40 {
             tokio::time::sleep(Duration::from_millis(200)).await;
             if s.turns() != turns {

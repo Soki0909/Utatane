@@ -38,7 +38,7 @@
     python bench/mcp.py                          # MCP の窓口
     python bench/trust.py                        # 未知のフォルダで「信頼するか」に勝手に答えないこと
     python bench/startup.py                      # 起動時の質問、その許可、Codex の更新（作り物の Codex を使う。約 6 分）
-    python bench/now.py                          # 作業中に送る文（作り物の Claude と Codex を使う。約 3 分）
+    python bench/now.py                          # 作業中の送信、裏の作業が残るときの配送と予約（作り物の Claude と Codex を使う。約 3 分）
     python bench/hire.py                         # エージェントが頼んだセッションの順番待ち、枠の数え方、予約の取り消し（作り物の Claude を使う。約 3 分）
     python bench/agy_fake.py                     # Antigravity の失敗、途中終了、裏の作業、起動時の質問（偽物を使う）
     pwsh bench/install.ps1                       # 反映の道具（写しで試す。元の版に戻ることも）
