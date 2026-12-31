@@ -72,6 +72,7 @@ async def main(tmp):
 
 
 if __name__ == "__main__":
-    with tempfile.TemporaryDirectory() as tmp:
+    # The agent ends a moment after the core, and holds its files until then.
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         asyncio.run(main(Path(tmp)))
     sys.exit(0 if core.OK else 1)
