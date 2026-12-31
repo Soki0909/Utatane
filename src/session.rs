@@ -97,6 +97,8 @@ struct Inner {
     ended: u64,
     size: PtySize,
     last_output: Instant,
+    /// How much of a mark the last output ended in. See `osc::shows`.
+    mark: u8,
     /// The CLI's own conversation id. It changes on `/clear` and `/new`.
     native: Option<String>,
     /// It has had a turn. Codex can reopen no conversation without one.
@@ -394,6 +396,7 @@ impl Session {
                 ended: crate::quota::now(),
                 size: PtySize { rows: 30, cols: 100, pixel_width: 0, pixel_height: 0 },
                 last_output: Instant::now(),
+                mark: 0,
                 native: v.conversation,
                 spoken: v.spoken,
                 doing: Doing::Unknown,
@@ -618,6 +621,7 @@ impl Session {
         i.last_output = Instant::now();
         i.draft = 0;
         i.osc = Osc::default();
+        i.mark = 0;
         i.doing = Doing::Working;
         i.background = 0;
         // There is nothing it could ask before it takes the message.
@@ -1091,6 +1095,7 @@ impl Session {
         i.draft = 0;
         i.broke_off = false;
         i.osc = Osc::default();
+        i.mark = 0;
         self.home.touch();
         Ok(())
     }
@@ -1172,7 +1177,10 @@ impl Session {
         };
         {
             let mut i = self.inner.lock().unwrap();
-            i.last_output = Instant::now();
+            // Codex at rest sends an empty update every few seconds. That is no work.
+            if osc::shows(d, &mut i.mark) {
+                i.last_output = Instant::now();
+            }
             i.osc.feed(d, |b| told.push(b.to_vec()));
         }
         for b in told {

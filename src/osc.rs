@@ -107,9 +107,41 @@ pub fn plain(b: &[u8]) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// Whether output holds more than the marks around an update (`ESC [ ? 2026 h` and `l`).
+/// `at`: how much of a mark the output before it ended in.
+pub fn shows(d: &[u8], at: &mut u8) -> bool {
+    const MARK: &[u8] = b"\x1b[?2026";
+    for &b in d {
+        if !MARK.get(*at as usize).map_or(matches!(b, b'h' | b'l'), |m| *m == b) {
+            *at = 0;
+            return true;
+        }
+        *at = (*at + 1) % (MARK.len() as u8 + 1);
+    }
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_empty_update_shows_nothing() {
+        const EMPTY: &[u8] = b"\x1b[?2026h\x1b[?2026l";
+        for cut in 0..=EMPTY.len() {
+            let mut at = 0;
+            for _ in 0..3 {
+                assert!(!shows(&EMPTY[..cut], &mut at) && !shows(&EMPTY[cut..], &mut at), "{cut}");
+            }
+        }
+        assert!(!shows(&EMPTY.repeat(3), &mut 0));
+        for d in [&b"a"[..], b"\x1b[?2026hx\x1b[?2026l", b"\x1b[?2026h\x1b[2K\x1b[?2026l", b"\x1b[?2025h", b"\x1b[?2026x"] {
+            assert!(shows(d, &mut 0), "{d:?}");
+        }
+        // One that began as a mark and went on otherwise.
+        let mut at = 0;
+        assert!(!shows(b"\x1b[?20", &mut at) && shows(b"04h", &mut at) && !shows(EMPTY, &mut at));
+    }
 
     #[test]
     fn a_turning_mark_means_work() {
