@@ -58,7 +58,7 @@ async def page(h):
     first = ("/", "/app.js", "/xterm.mjs", "/fit.mjs", "/xterm.css")
     later = ("/panel.js", "/keys.js", "/sw.js", "/manifest.json")
     icons = ("/icon-180.png", "/icon-192.png", "/icon-tab.png", "/icon-512.png")
-    sent = cached = 0
+    sent = 0
     for path in first + later + icons:
         async with h.get(path, headers={"Accept-Encoding": "gzip"}, auto_decompress=False) as r:
             assert r.status == 200, path
@@ -76,14 +76,11 @@ async def page(h):
                 assert r.headers["Cache-Control"] == cache and r.headers["Content-Security-Policy"], path
                 length = len(await r.read())
                 assert length == 0, path
-                if tags == etag and cache == "no-cache":
-                    cached += length
     async with h.get("/", headers={"If-None-Match": '"different"'}) as r:
         assert r.status == 200
     async with aiohttp.request("GET", BASE + "/", headers={"If-None-Match": "*"}) as r:
         assert r.status == 401
     note("first page, compressed", sent / 1024, 150, "KB")
-    note("revalidated no-cache bodies", cached, 0, "bytes")
 
 
 async def main():
