@@ -5,7 +5,6 @@ Needs aiohttp and psutil.
     python bench/budget.py
 """
 import asyncio
-import gzip
 import json
 import os
 import re
@@ -55,14 +54,40 @@ def records(home, files, each):
                 f.write(json.dumps({"type": "user", "cwd": str(home), "timestamp": day, "message": {"content": [{"type": "tool_result", "content": "x" * 6000}]}}) + "\n")
 
 
+async def page(h):
+    first = ("/", "/app.js", "/xterm.mjs", "/fit.mjs", "/xterm.css")
+    later = ("/panel.js", "/keys.js", "/sw.js", "/manifest.json")
+    icons = ("/icon-180.png", "/icon-192.png", "/icon-tab.png", "/icon-512.png")
+    sent = 0
+    for path in first + later + icons:
+        async with h.get(path, headers={"Accept-Encoding": "gzip"}, auto_decompress=False) as r:
+            assert r.status == 200, path
+            body = await r.read()
+            etag, cache = r.headers["ETag"], r.headers["Cache-Control"]
+            assert cache == ("private, max-age=86400" if path in first[2:] else "no-cache"), path
+            if path not in icons:
+                assert r.headers["Content-Encoding"] == "gzip", path
+            if path in first:
+                sent += len(body)
+        # Includes a quoted comma, a weak match, and wildcard matching.
+        for tags in (etag, f'"miss, still one tag", W/{etag}', "*"):
+            async with h.get(path, headers={"If-None-Match": tags}, auto_decompress=False) as r:
+                assert r.status == 304 and r.headers["ETag"] == etag, path
+                assert r.headers["Cache-Control"] == cache and r.headers["Content-Security-Policy"], path
+                length = len(await r.read())
+                assert length == 0, path
+    async with h.get("/", headers={"If-None-Match": '"different"'}) as r:
+        assert r.status == 200
+    async with aiohttp.request("GET", BASE + "/", headers={"If-None-Match": "*"}) as r:
+        assert r.status == 401
+    note("first page, compressed", sent / 1024, 150, "KB")
+
+
 async def main():
     tmp = Path(tempfile.mkdtemp())
     records(tmp / "home", 100, 3 * MB)
     exe = ROOT / "target/release/utatane.exe"
     note("utatane.exe", exe.stat().st_size / MB, 4, "MB")
-    a = ROOT / "assets"
-    first = sum(len(gzip.compress((a / n).read_bytes())) for n in ("index.html", "app.js")) + sum((a / f"{n}.gz").stat().st_size for n in ("xterm.mjs", "fit.mjs", "xterm.css"))
-    note("first page, compressed", first / 1024, 150, "KB")
     env = {k: v for k, v in os.environ.items() if k.upper() != "CODEX_HOME" and not k.upper().startswith("UTATANE_")}
     env["USERPROFILE"] = str(tmp / "home")
     p = subprocess.Popen([exe, "--tray", "0", "--port", str(PORT), "--data", str(tmp / "data")], stdout=subprocess.PIPE, text=True, env=env)
@@ -73,6 +98,7 @@ async def main():
         print("started in", round((time.time() - core.create_time()) * 1000), "ms")
         async with aiohttp.ClientSession(BASE, cookie_jar=aiohttp.CookieJar(unsafe=True), headers={"Origin": BASE}) as h:
             await (await h.get(link)).read()
+            await page(h)
             await asyncio.sleep(3)
             note("core at rest", private(), 6, "MB")
             cpu = sum(core.cpu_times()[:2])
