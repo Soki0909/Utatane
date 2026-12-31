@@ -133,7 +133,7 @@ def roof(tier, theme):
     return page(st, W, y + 5, rect(0, y, W, 5, c['perch']), s, w)
 
 # ---- memory: a lit window is 1 MB
-@fig('memory', 'Claude の会話 1 つのメモリ（Utatane を含む）。起動中は 229 MB、休眠中は 3.3 MB。窓 1 つが 1 MB のビルで、起動中は 229 の窓が灯り、休眠中は 3.3 だけ残る。30 分使わないと休眠し、文を送ると 4〜5 秒ほどで再開する')
+@fig('memory', 'Claude の会話 1 つのメモリ（Utatane を含む）。起動中は 229 MB、休眠中は 3.3 MB。窓 1 つが 1 MB のビルで、起動中は 229 の窓が灯り、休眠中は 3.3 だけ残る。10 分使わないと休眠し、文を送ると 4〜5 秒ほどで再開する')
 def memory(tier, theme):
     W, st = TIERS[tier], Stage(15); two = W > 600
     pitch, cell, cols = {324: (13, 8, 21), 460: (13, 8, 31), 620: (11, 7, 23), 838: (15, 10, 23)}[W]; rows = -(-229 // cols); bw, bh = cols * pitch + 13, rows * pitch + 13
@@ -147,7 +147,7 @@ def memory(tier, theme):
             o += [st.fade(rect(x + 7 + a * pitch, y + 16 + b * pitch, cell, cell, '#fff0cf'), [(0, 0, 0), (.7 + j * 2.1, 1, .15), (1.9 + j * 2.1, 0, .3)]) for j, (a, b) in enumerate(((3, 2), (9, 5), (15, 1), (18, 6), (6, 4), (12, 3)))]
             B.wait(.6).peck(3).look(14, .5).blink().hop(0, 0, 22).chirp(2).wait(.3).peck(2).face(-1).look(-10, .6).face(1).blink().peck(3).wait(.2).hop(0, 0, 14)
         nw, mb, r = Word(num, big, 'Black'), Word('MB', big * .43), x + bw; o += [B, mb.at(r, y - 16, dim, 'end'), nw.at(r - mb.w - 7, y - 16, dim, 'end'), text(r, y - big * .72 - 30, label, 15, SOFT, 'end', 600)]
-    yb = top + bh; nap, up, unit = '30 分使わないと休眠', '文を送ると 4〜5 秒ほどで再開', '窓 1 つが 1 MB'; z = 15
+    yb = top + bh; nap, up, unit = '10 分使わないと休眠', '文を送ると 4〜5 秒ほどで再開', '窓 1 つが 1 MB'; z = 15
     if two:
         x1 = places[0][0]; x2 = W - x1; o += [rect(0, yb, W, 2, '#3a5a8e'), text(x1, yb + 34, nap, z, WHITE, weight=600), arrow(x1 + width(nap, z) + 20, yb + 29), text(x2, yb + 34, up, z, WHITE, 'end', 600), arrow(x2 - width(up, z) - 20, yb + 29, 'left'), text(W / 2, yb + 62, unit, 15, SOFT, 'middle')]
     else: o += [text(W / 2 + 10, yb + 28, nap, z, WHITE, 'middle', 600), arrow(W / 2 - width(nap, z) / 2 - 8, yb + 23, 'down'), text(W / 2 + 10, H - 44, up, z, WHITE, 'middle', 600), arrow(W / 2 - width(up, z) / 2 - 8, H - 49, 'up'), text(W / 2, H - 18, unit, 15, SOFT, 'middle')]
@@ -263,7 +263,7 @@ def parts(tier, theme):
     H = y4 + low + 24; return page(st, W, H, rect(0, 0, W, H, NIGHT), stars([(W * a, b) for a, b in ((.05, 26), (.3, 18), (.52, 34), (.7, 14), (.95, 40))]), *wires, *notes, *go, *boxes, *birds)
 
 # ---- one sleep, as the memory sees it: the bird goes along the roofs
-@fig('cycle', '休眠と再開の流れとメモリの模式図。作業中と待機中は 229 MB。30 分使われないとプロセスを終了し、休眠中は 3.3 MB。文が届くと 4〜5 秒ほどで再開し、229 MB に戻る。鳥が高い屋根で働き、うとうとし、低い屋根に降りて眠り、起こされて高い屋根へ戻る')
+@fig('cycle', '休眠と再開の流れとメモリの模式図。作業中と待機中は 229 MB。10 分使われないとプロセスを終了し、休眠中は 3.3 MB。文が届くと 4〜5 秒ほどで再開し、229 MB に戻る。鳥が高い屋根で働き、うとうとし、低い屋根に降りて眠り、起こされて高い屋根へ戻る')
 def cycle(tier, theme):
     W, st = TIERS[tier], Stage(21); small = W < 600; m = 14 if small else 28; iw = W - 2 * m; p, k, rows, base = (13, 8, 7, 236) if small else (15, 9, 8, 262); hi, lo = base - rows * p - 8, base - 20; H = base + 66; s = 44 if small else 60
     cut = [m + iw * f for f in (0, .25, .5, .77, 1)]; x = [(cut[i] + cut[i + 1]) / 2 for i in range(4)]
@@ -276,7 +276,7 @@ def cycle(tier, theme):
     say = f'<path d="M{n(x[2] - 42)} {hi + 14}h84v28h-46l-8 9v-9h-30z" fill="{WHITE}"/>' + Word('続きは？', 15, 'Bold').at(x[2], hi + 33, NAVY, 'middle')
     o += [st.fade(str(b), [(0, 1, 0), (e, 0, .3), (e + .8, 1, .4)]), st.fade(say, [(0, 0, 0), (z + 1.7, 1, .2), (z + 3.4, 0, .3)])]
     size = 24 if small else 34; o += [Word('229 MB', size, 'Black').at(m, 44 if small else 52, WHITE), Word('3.3 MB', size, 'Black').at(x[2], 44 if small else 52, AMBER, 'middle'), text(W - m, 42 if small else 50, '模式図', 15 if W == 460 else 14, SOFT, 'end')]
-    for i, (a, t) in enumerate((('作業', '使用中'), ('待機', '30 分'), ('休眠', '終了済み'), ('再開', '4〜5 秒'))): o += [Word(a, 17 if small else 19, 'Bold').at(x[i], base + 27, WHITE, 'middle'), text(x[i], base + 50, t, 14 if W < 400 else 15, SOFT, 'middle', 600)]
+    for i, (a, t) in enumerate((('作業', '使用中'), ('待機', '10 分'), ('休眠', '終了済み'), ('再開', '4〜5 秒'))): o += [Word(a, 17 if small else 19, 'Bold').at(x[i], base + 27, WHITE, 'middle'), text(x[i], base + 50, t, 14 if W < 400 else 15, SOFT, 'middle', 600)]
     return page(st, W, H, *o)
 fig('phases', '1. 見張る: 最後の出力、入力、閲覧からの時間を、15 秒ごとに調べる。2. 確かめる: 作業中、回答待ち、裏の処理、未送信の文があれば見送る。3. 終了する: Job Object を使い、CLI と子プロセスをまとめて終了する。4. 再開する: 会話の ID を渡して CLI を起動し直し、続きを開く')(strip([
     ('1. 見張る', '最後の出力、|入力、|閲覧からの|時間を、|15 秒ごとに|調べます。', sc.watch), ('2. 確かめる', '作業中、|回答待ち、|裏の処理、|未送信の文が|あれば|見送ります。', sc.check),
