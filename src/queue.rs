@@ -2,7 +2,7 @@
 //! a limit lifts. Each counts as sent only when the agent is seen to take it. One to be
 //! sent now is also handed to an agent at work, which reads it between two steps and is
 //! not stopped. How differs: Claude here, Codex in `codex.rs`, agy in `agy.rs`.
-use crate::quota;
+use crate::{quota, repeat};
 use crate::session::{Doing, Kind, Session, State};
 use crate::store::{self, App};
 use serde::{Deserialize, Serialize};
@@ -20,6 +20,10 @@ pub struct Queued {
     pub at: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ci: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat: Option<repeat::Repeat>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat_of: Option<u32>,
     #[serde(default)]
     pub ci_checked: u64,
     #[serde(default)]
@@ -60,6 +64,7 @@ pub struct Gone {
 
 /// How long the user may think again about their own.
 const REGRET: u64 = 600;
+pub const CAPACITY: usize = 200;
 const INPUT_CHANGED: &str = "送る途中で別の操作か確認がありました。入力欄に文が残っていれば、消してからもう一度送ってください";
 
 pub fn add(app: &App, session: u32, text: &str, at: Option<u64>, now: bool, by: Option<(u32, String)>) -> Result<u32, String> {
@@ -80,11 +85,11 @@ pub fn add_with(app: &App, session: u32, text: &str, at: Option<u64>, now: bool,
     }
     let n = app.fresh_id();
     let mut q = app.queue.lock().unwrap();
-    if q.len() >= 200 {
+    if q.len() >= CAPACITY {
         return Err("待っている文が多すぎます".into());
     }
     forget_refusal(&q, &s);
-    let mut message = Queued { n, session, text: text.into(), at, ci: None, ci_checked: 0, ci_errors: 0, now: now && at.is_none(), from: by.as_ref().map(|b| b.0), by: by.map(|b| b.1), failed: None, sending: false };
+    let mut message = Queued { n, session, text: text.into(), at, ci: None, repeat: None, repeat_of: None, ci_checked: 0, ci_errors: 0, now: now && at.is_none(), from: by.as_ref().map(|b| b.0), by: by.map(|b| b.1), failed: None, sending: false };
     configure(&mut message);
     q.push(message);
     drop(q);
@@ -105,7 +110,17 @@ pub fn retry(app: &App, n: u32) {
         if let Some(s) = app.session(all[i].session) {
             forget_refusal(&all, &s);
         }
-        (all[i].failed, all[i].at) = (None, None);
+        let q = &mut all[i];
+        if q.repeat.is_some() {
+            if let Err(e) = repeat::restore(q, quota::now()) {
+                q.failed = Some(e);
+            } else {
+                q.repeat.as_mut().unwrap().failures = 0;
+                q.failed = None;
+            }
+        } else {
+            (q.failed, q.at) = (None, None);
+        }
     }
     drop(all);
     app.home.touch();
@@ -115,7 +130,7 @@ pub fn retry(app: &App, n: u32) {
 pub fn hurry(app: &App, n: u32) -> Result<(), String> {
     let mut all = app.queue.lock().unwrap();
     let q = all.iter_mut().find(|q| q.n == n && !q.sending).ok_or("もう送信されています")?;
-    if q.ci.is_some() { return Err("検査の終わりを待っている予約です".into()); }
+    if q.ci.is_some() || q.repeat.is_some() { return Err("この予約はすぐに送れません".into()); }
     (q.now, q.at) = (true, None);
     Ok(())
 }
@@ -139,8 +154,15 @@ pub fn begin(app: &App, n: u32) -> bool {
 pub fn take_back(app: &App, n: u32) -> Result<(), String> {
     let mut all = app.queue.lock().unwrap();
     let i = all.iter().position(|q| q.n == n && !q.sending).ok_or("もう送信されています")?;
-    all.remove(i);
+    let q = all.remove(i);
+    cancel_delivery(&mut all, &q);
     Ok(())
+}
+
+fn cancel_delivery(all: &mut Vec<Queued>, q: &Queued) {
+    if q.repeat.is_some() {
+        all.retain(|child| child.repeat_of != Some(q.n) || child.sending);
+    }
 }
 
 /// Out of the line, by the user or by an agent. What is not an agent's own can be put back.
@@ -151,6 +173,7 @@ pub fn cancel(app: &App, n: u32, who: Option<(u32, String)>) -> Result<Queued, S
         return Err("もう渡し始めたので、取り消せません".into());
     }
     let q = all.remove(i);
+    cancel_delivery(&mut all, &q);
     if who.is_none() || who.as_ref().map(|w| w.0) != q.from {
         let mut gone = app.gone.lock().unwrap();
         gone.push(Gone { was: q.clone(), who: who.map(|w| w.1), when: quota::now() });
@@ -171,11 +194,19 @@ pub fn restore(app: &App, n: u32) -> Result<(), String> {
     let mut gone = app.gone.lock().unwrap();
     let i = gone.iter().position(|g| g.was.n == n).ok_or("もう元に戻せません")?;
     let s = app.session(gone[i].was.session).ok_or("セッションが見つかりません")?;
-    if all.len() >= 200 {
+    if all.len() >= CAPACITY {
         return Err("待っている文が多すぎます".into());
     }
+    let mut q = gone[i].was.clone();
+    if let Some(parent) = q.repeat_of {
+        if !all.iter().any(|x| x.n == parent) || all.iter().any(|x| x.repeat_of == Some(parent)) {
+            return Err("繰り返しのこの回は元に戻せません".into());
+        }
+    }
+    repeat::restore(&mut q, quota::now())?;
     forget_refusal(&all, &s);
-    all.push(gone.remove(i).was);
+    gone.remove(i);
+    all.push(q);
     all.sort_by_key(|q| q.n);
     Ok(())
 }
@@ -187,12 +218,24 @@ pub fn remove(app: &App, n: u32) {
 
 /// Settles what became of a message: gone, waiting on, or given up.
 async fn over(app: &Arc<App>, s: &Session, n: u32, r: Result<bool, String>) {
-    if let Some(q) = app.queue.lock().unwrap().iter_mut().find(|x| x.n == n) {
-        q.sending = false;
-        q.failed = r.as_ref().err().cloned();
+    {
+        let mut all = app.queue.lock().unwrap();
+        if let Some(i) = all.iter().position(|x| x.n == n) {
+            if matches!(r, Ok(true)) {
+                let done = all.remove(i);
+                if let Some(parent) = done.repeat_of {
+                    if let Some(r) = all.iter_mut().find(|q| q.n == parent).and_then(|q| q.repeat.as_mut()) {
+                        r.failures = 0;
+                    }
+                }
+            } else {
+                all[i].sending = false;
+                all[i].failed = r.as_ref().err().cloned();
+            }
+        }
     }
     match r {
-        Ok(true) => remove(app, n),
+        Ok(true) => app.home.touch(),
         Ok(false) => {}
         Err(e) => {
             crate::log(&format!("queue: {e}"));
@@ -272,6 +315,12 @@ pub async fn work(app: Arc<App>) {
             app.gone.lock().unwrap().retain(|g| !old(g));
             app.home.touch();
         }
+        let (changed, notices) = repeat::tick(&mut app.queue.lock().unwrap(), now, || app.fresh_id());
+        if changed { app.home.touch(); }
+        for (session, reason) in notices {
+            let app = app.clone();
+            tokio::spawn(async move { store::announce(&app, session, "繰り返しの予約", reason).await; });
+        }
         let mut first: Vec<Queued> = vec![];
         let mut check_due = false;
         for q in app.queue.lock().unwrap().iter_mut().filter(|q| q.failed.is_none()) {
@@ -280,6 +329,7 @@ pub async fn work(app: Arc<App>) {
                 check_due |= crate::ci::due(q, now);
                 continue;
             }
+            if q.repeat.is_some() { continue; }
             if !q.sending { waiting.insert(q.session); }
             if q.at.is_some_and(|t| t > now) { continue; }
             match first.iter_mut().find(|f| f.session == q.session) {

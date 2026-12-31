@@ -388,14 +388,18 @@ for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || ke
     check('a Project moves past a hidden one', up === 'beta,alpha' && await names() === 'alpha,beta' && !down, `${up} ${await names()}`)
     // A queued message goes back into the box to be edited.
     await g.click('#list .row:has-text("ママレードの話")'); await g.click('#talk'); await g.click('#panel nav [aria-label="予約"]')
-    await g.fill('.later textarea', '明日の話'); await g.selectOption('.later select', 'at'); await g.fill('.later input', new Date(Date.now() + 86400000 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)); const at = await g.inputValue('.later input'); await g.click('.later .go'); await g.waitForSelector('.job')
+    const repeating = g.locator('.later select[aria-label="繰り返し"]')
+    check('repeat is hidden without a time', !await repeating.isVisible())
+    await g.selectOption('.later select[aria-label="送る時"]', 'at')
+    check('a timed message can repeat', await repeating.isVisible() && (await repeating.locator('option').allTextContents()).join() === '1 回,毎日,平日,毎週')
+    await g.fill('.later textarea', '明日の話'); await g.selectOption('.later select[aria-label="送る時"]', 'at'); await g.fill('.later input', new Date(Date.now() + 86400000 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)); const at = await g.inputValue('.later input'); await g.click('.later .go'); await g.waitForSelector('.job')
     check('a queued message is marked, in the list and above', await g.locator('#open .row:has-text("ママレードの話") .due').count() === 1 && /\d/.test(await g.innerText('#queued')), await g.getAttribute('#queued', 'title')); await g.screenshot({ path: path.join(out, 'queued.png') })
     await g.fill('.later textarea', '書きかけ'); await g.click('#open .row:has-text("シェル")'); await g.click('.job [aria-label="取り消して編集"]'); await g.waitForFunction(() => !document.querySelector('.job'))
-    check('taking back a queued message puts it in the box', await g.inputValue('.later textarea') === '書きかけ\n明日の話' && await g.inputValue('.later input') === at && await g.inputValue('.later select') === 'at', await g.inputValue('.later textarea'))
+    check('taking back a queued message puts it in the box', await g.inputValue('.later textarea') === '書きかけ\n明日の話' && await g.inputValue('.later input') === at && await g.inputValue('.later select[aria-label="送る時"]') === 'at', await g.inputValue('.later textarea'))
     // Sent now, or made to go now, it says how it gets there. Nothing goes: its time is far off, or it is held here.
-    await g.selectOption('.later select', 'at'); await g.fill('.later input', at); await g.fill('.later textarea', '急がない'); await g.click('.later .go'); await g.waitForSelector('.job')
+    await g.selectOption('.later select[aria-label="送る時"]', 'at'); await g.fill('.later input', at); await g.fill('.later textarea', '急がない'); await g.click('.later .go'); await g.waitForSelector('.job')
     const hurried = []; await g.route('**/api/do', r => { hurried.push(r.request().postDataJSON()); r.fulfill({ status: 204 }) })
-    await g.click('.job [aria-label="すぐ送る"]'); await g.fill('.later textarea', '急ぎ'); await g.selectOption('.later select', 'soon'); await g.click('.later .go'); await g.waitForFunction(() => !document.querySelector('.later textarea').value)
+    await g.click('.job [aria-label="すぐ送る"]'); await g.fill('.later textarea', '急ぎ'); await g.selectOption('.later select[aria-label="送る時"]', 'soon'); await g.click('.later .go'); await g.waitForFunction(() => !document.querySelector('.later textarea').value)
     check('a message can go now, also one that waits', hurried[0].do === 'hurry' && hurried[0].n > 0 && hurried[1].do === 'queue' && hurried[1].now === true && hurried[1].at === null, JSON.stringify(hurried)); await g.unroute('**/api/do')
     await g.screenshot({ path: path.join(out, 'queue.png') }); await g.click('.job [aria-label="取り消して編集"]'); await g.waitForFunction(() => !document.querySelector('.job')); await g.fill('.later textarea', ''); await g.click('#panel nav [aria-label="閉じる"]')
     // Sessions agents asked for and that wait for a place: put into the state on its way here.
@@ -411,7 +415,7 @@ for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || ke
       await q.click('.job [aria-label="確認した"]'); await q.click('.job [aria-label="元に戻す"]'); await q.waitForTimeout(200); check('and is put back, or cleared away', JSON.stringify(sent.slice(1)) === '[{"do":"forget","n":903},{"do":"restore","n":903}]', JSON.stringify(sent))
       await q.setViewportSize({ width: 390, height: 780 }); await q.click('#panel nav [aria-label="閉じる"]'); await q.click('#menu'); await q.waitForTimeout(400); await q.screenshot({ path: path.join(out, 'wishes-phone.png') }); await q.close() }
     // Taken back without the box, and put back again.
-    await g.click('#talk'); await g.click('#panel nav [aria-label="予約"]'); await g.selectOption('.later select', 'at'); await g.fill('.later input', at); await g.fill('.later textarea', 'やめる予約'); await g.click('.later .go'); await g.waitForSelector('.job')
+    await g.click('#talk'); await g.click('#panel nav [aria-label="予約"]'); await g.selectOption('.later select[aria-label="送る時"]', 'at'); await g.fill('.later input', at); await g.fill('.later textarea', 'やめる予約'); await g.click('.later .go'); await g.waitForSelector('.job')
     await g.click('.job [aria-label="取り消す"]'); await g.waitForSelector('.job [aria-label="元に戻す"]')
     const left = [await g.inputValue('.later textarea'), await g.locator('.job').count(), await g.locator('#open .due').count(), await g.locator('#open .row:has-text("取り消された予約")').count()]
     await g.screenshot({ path: path.join(out, 'cancelled.png') }); await g.click('.job [aria-label="元に戻す"]'); await g.waitForSelector('.job [aria-label="取り消す"]')
