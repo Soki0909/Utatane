@@ -108,6 +108,7 @@ pub struct App {
     pub gone: Mutex<Vec<Gone>>,
     /// Sessions a message is on its way to, so that a second waits.
     pub sending: Mutex<std::collections::HashSet<u32>>,
+    pub ci: tokio::sync::Mutex<()>,
     pub quota: Mutex<HashMap<Kind, Quota>>,
     /// Held while agy starts to answer something of ours, so that only one does.
     pub asking_agy: tokio::sync::Mutex<()>,
@@ -236,6 +237,8 @@ pub enum Command {
         id: u32,
         text: String,
         at: Option<u64>,
+        repeat: Option<crate::repeat::Rule>,
+        repeat_at: Option<String>,
         #[serde(default)]
         after_limit: bool,
         #[serde(default)]
@@ -353,9 +356,18 @@ pub async fn run(app: &Arc<App>, c: Command) -> Result<(), String> {
                 None => names.remove(&conversation),
             };
         }
-        Command::Queue { id, text, at, after_limit, now } => {
-            let at = if after_limit { Some(after_limit_of(app, id)?) } else { at };
-            crate::queue::add(app, id, &text, at, now, None)?;
+        Command::Queue { id, text, at, after_limit, now, repeat, repeat_at } => {
+            if let Some(rule) = repeat {
+                if at.is_some() || after_limit || now {
+                    return Err("繰り返しは PC の時刻を指定してください".into());
+                }
+                let time = repeat_at.as_deref().ok_or("繰り返す時刻を指定してください")?;
+                let (at, r) = crate::repeat::start(rule, time, crate::quota::now())?;
+                crate::queue::add_with(app, id, &text, Some(at), false, None, |q| q.repeat = Some(r))?;
+            } else {
+                let at = if after_limit { Some(after_limit_of(app, id)?) } else { at };
+                crate::queue::add(app, id, &text, at, now, None)?;
+            }
         }
         Command::Import { sessions, closed, quota } => import(app, sessions, closed, quota),
         Command::Unqueue { n } => crate::queue::take_back(app, n)?,
@@ -450,9 +462,11 @@ pub async fn hibernate(app: Arc<App>, after: Duration, low_mb: u64) {
         }
         let mut all: Vec<_> = app.sessions.lock().unwrap().values().filter_map(|s| Some((s.left_alone()?, s.clone()))).collect();
         all.sort_by_key(|(t, _)| std::cmp::Reverse(*t));
+        let early: std::collections::HashSet<_> = app.queue.lock().unwrap().iter()
+            .filter(|q| q.failed.is_none() && q.ci.is_some()).map(|q| q.session).collect();
         let mut short = crate::session::free_mb() < low_mb;
         for (t, s) in all {
-            let after = if s.untouched() { after.min(LOOKED) } else { after };
+            let after = if s.untouched() || early.contains(&s.id) { after.min(LOOKED) } else { after };
             // One at a time: the memory it frees shows only by the next look.
             if (t > after || short && t > Duration::from_secs(60).min(after)) && s.sleep().is_ok() {
                 short = false;

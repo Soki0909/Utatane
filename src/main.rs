@@ -7,6 +7,7 @@ compile_error!("utatane is a Windows program: process-tree ownership uses Job Ob
 
 mod agy;
 mod awake;
+mod ci;
 mod codex;
 mod https;
 mod keep;
@@ -15,6 +16,7 @@ mod osc;
 mod push;
 mod queue;
 mod quota;
+mod repeat;
 mod ring;
 mod session;
 mod sqlite;
@@ -147,6 +149,7 @@ async fn main() {
         gone: kept.gone.into(),
         sending: Default::default(),
         quota: kept.quota.into(),
+        ci: Default::default(),
         asking_agy: Default::default(),
         wants_agy: Default::default(),
         desk: tools::Desk::new(kept.shares, kept.hired, kept.wishes),
