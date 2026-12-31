@@ -426,6 +426,7 @@ impl Session {
         (self.kind != Kind::Shell).then(|| Saved { id: self.id, project: self.project, kind: self.kind, cwd: self.cwd.clone(), title: i.title.clone(), name: i.name.clone(), conversation: i.native.clone(), spoken: i.spoken, answered: i.answered })
     }
 
+    /// Start counting idle time again after the PC has been suspended.
     pub fn count_idle_again(&self) {
         let mut i = self.inner.lock().unwrap();
         if i.state == State::Live {
