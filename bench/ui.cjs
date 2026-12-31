@@ -259,6 +259,8 @@ for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || ke
     const consent = g.locator('dialog label:has-text("Codexの起動時の質問") input'); check('nothing is agreed to beforehand', !await consent.isChecked())
     await g.click('dialog summary'); const folders = await g.locator('dialog details div').allTextContents()
     check('the folders it is about can be seen first', folders.length > 0 && roots.every(r => folders.includes(r)), folders.join())
+    const awake = g.locator('dialog label:has-text("画面を消しても動き続ける") input')
+    check('keeping the system awake is off by default and describes manual sleep', !await awake.isChecked() && (await g.innerText('dialog')).includes('手動のスリープでは止まります'))
     await consent.check(); await g.screenshot({ path: path.join(out, 'options.png') }); await consent.uncheck(); await g.fill('dialog textarea >> nth=0', '--model\nopus'); await g.click('dialog .go'); await g.waitForTimeout(300)
     check('launch options are kept', JSON.parse(fs.readFileSync(path.join(tmp, 'data/settings.json'))).args.claude.join() === '--model,opus' && JSON.parse(fs.readFileSync(path.join(tmp, 'data/settings.json'))).consent === false)
     await g.click('#panel nav [aria-label="予約"]'); check('a shell takes no messages', await g.locator('#panel form').count() === 0)

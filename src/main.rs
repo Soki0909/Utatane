@@ -6,6 +6,7 @@
 compile_error!("utatane is a Windows program: process-tree ownership uses Job Objects");
 
 mod agy;
+mod awake;
 mod codex;
 mod https;
 mod keep;
@@ -153,6 +154,7 @@ async fn main() {
         asked: Default::default(),
         cpu: Default::default(),
         window_memory: Default::default(),
+        awake: Default::default(),
         tailnet: Default::default(),
         push: Arc::new(push),
         token,
