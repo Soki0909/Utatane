@@ -18,6 +18,12 @@ pub struct Queued {
     /// Not before this, in seconds since 1970.
     #[serde(default)]
     pub at: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ci: Option<u32>,
+    #[serde(default)]
+    pub ci_checked: u64,
+    #[serde(default)]
+    pub ci_errors: u8,
     /// Without waiting for the end of the work, where the CLI can take it.
     #[serde(default)]
     pub now: bool,
@@ -57,6 +63,10 @@ const REGRET: u64 = 600;
 const INPUT_CHANGED: &str = "送る途中で別の操作か確認がありました。入力欄に文が残っていれば、消してからもう一度送ってください";
 
 pub fn add(app: &App, session: u32, text: &str, at: Option<u64>, now: bool, by: Option<(u32, String)>) -> Result<u32, String> {
+    add_with(app, session, text, at, now, by, |_| {})
+}
+
+pub fn add_with(app: &App, session: u32, text: &str, at: Option<u64>, now: bool, by: Option<(u32, String)>, configure: impl FnOnce(&mut Queued)) -> Result<u32, String> {
     let s = app.session(session).ok_or("セッションが見つかりません")?;
     if s.kind == Kind::Shell {
         return Err("シェルには送れません".into());
@@ -74,7 +84,9 @@ pub fn add(app: &App, session: u32, text: &str, at: Option<u64>, now: bool, by: 
         return Err("待っている文が多すぎます".into());
     }
     forget_refusal(&q, &s);
-    q.push(Queued { n, session, text: text.into(), at, now: now && at.is_none(), from: by.as_ref().map(|b| b.0), by: by.map(|b| b.1), failed: None, sending: false });
+    let mut message = Queued { n, session, text: text.into(), at, ci: None, ci_checked: 0, ci_errors: 0, now: now && at.is_none(), from: by.as_ref().map(|b| b.0), by: by.map(|b| b.1), failed: None, sending: false };
+    configure(&mut message);
+    q.push(message);
     drop(q);
     app.home.touch();
     Ok(n)
@@ -103,6 +115,7 @@ pub fn retry(app: &App, n: u32) {
 pub fn hurry(app: &App, n: u32) -> Result<(), String> {
     let mut all = app.queue.lock().unwrap();
     let q = all.iter_mut().find(|q| q.n == n && !q.sending).ok_or("もう送信されています")?;
+    if q.ci.is_some() { return Err("検査の終わりを待っている予約です".into()); }
     (q.now, q.at) = (true, None);
     Ok(())
 }
@@ -244,6 +257,7 @@ fn pasted(text: &str) -> Vec<u8> {
 
 /// Tries the first message of every session. One session never waits for another.
 pub async fn work(app: Arc<App>) {
+    let mut checking: Option<tokio::task::JoinHandle<()>> = None;
     let (mut waiting, mut drafts) = (HashSet::new(), HashMap::new());
     loop {
         tokio::time::sleep(Duration::from_secs(1)).await;
@@ -259,7 +273,13 @@ pub async fn work(app: Arc<App>) {
             app.home.touch();
         }
         let mut first: Vec<Queued> = vec![];
-        for q in app.queue.lock().unwrap().iter().filter(|q| q.failed.is_none()) {
+        let mut check_due = false;
+        for q in app.queue.lock().unwrap().iter_mut().filter(|q| q.failed.is_none()) {
+            if crate::ci::expire(q, now) { app.home.touch(); }
+            if q.ci.is_some() {
+                check_due |= crate::ci::due(q, now);
+                continue;
+            }
             if !q.sending { waiting.insert(q.session); }
             if q.at.is_some_and(|t| t > now) { continue; }
             match first.iter_mut().find(|f| f.session == q.session) {
@@ -267,6 +287,9 @@ pub async fn work(app: Arc<App>) {
                 Some(_) => {}
                 None => first.push(q.clone()),
             }
+        }
+        if check_due && checking.as_ref().is_none_or(|job| job.is_finished()) {
+            checking = Some(tokio::spawn(crate::ci::poll(app.clone())));
         }
         // A draft only matters in the queue while a message waits for this session.
         drafts.retain(|id, _| waiting.contains(id));

@@ -108,6 +108,7 @@ pub struct App {
     pub gone: Mutex<Vec<Gone>>,
     /// Sessions a message is on its way to, so that a second waits.
     pub sending: Mutex<std::collections::HashSet<u32>>,
+    pub ci: tokio::sync::Mutex<()>,
     pub quota: Mutex<HashMap<Kind, Quota>>,
     /// Held while agy starts to answer something of ours, so that only one does.
     pub asking_agy: tokio::sync::Mutex<()>,
@@ -441,9 +442,11 @@ pub async fn hibernate(app: Arc<App>, after: Duration, low_mb: u64) {
         }
         let mut all: Vec<_> = app.sessions.lock().unwrap().values().filter_map(|s| Some((s.left_alone()?, s.clone()))).collect();
         all.sort_by_key(|(t, _)| std::cmp::Reverse(*t));
+        let early: std::collections::HashSet<_> = app.queue.lock().unwrap().iter()
+            .filter(|q| q.failed.is_none() && q.ci.is_some()).map(|q| q.session).collect();
         let mut short = crate::session::free_mb() < low_mb;
         for (t, s) in all {
-            let after = if s.untouched() { after.min(LOOKED) } else { after };
+            let after = if s.untouched() || early.contains(&s.id) { after.min(LOOKED) } else { after };
             // One at a time: the memory it frees shows only by the next look.
             if (t > after || short && t > Duration::from_secs(60).min(after)) && s.sleep().is_ok() {
                 short = false;
