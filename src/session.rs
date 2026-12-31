@@ -184,13 +184,15 @@ pub struct Options {
     /// Codex need not ask, when it starts, whether to trust a folder the user added as a
     /// Project, or whether to update. Off until the user agrees, once.
     pub consent: bool,
+    #[serde(default)]
+    pub awake: bool,
     /// Extra arguments for each CLI, such as a model or a permission mode.
     pub args: std::collections::HashMap<Kind, Vec<String>>,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Self { status_line: true, consent: false, args: Default::default() }
+        Self { status_line: true, consent: false, awake: false, args: Default::default() }
     }
 }
 

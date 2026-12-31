@@ -194,6 +194,7 @@ pub async fn options_get(Ax(app): S) -> Response {
 pub async fn options_put(Ax(app): S, Json(o): Json<crate::session::Options>) -> Response {
     let b = serde_json::to_vec_pretty(&o).unwrap();
     *app.home.options.lock().unwrap() = o;
+    app.refresh_awake(false);
     match store::replace(&app.data.join("settings.json"), &b).and_then(|_| app.home.prepare()) {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
