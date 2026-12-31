@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// A folder the user works in. Everything belongs to one.
 #[derive(Serialize, Deserialize, Clone, PartialEq)]
@@ -428,8 +428,17 @@ const LOOKED: Duration = Duration::from_secs(120);
 /// the one left alone the longest. Opening one resumes it. `sleep` refuses whenever
 /// something would be lost.
 pub async fn hibernate(app: Arc<App>, after: Duration, low_mb: u64) {
+    let every = (after / 4).clamp(Duration::from_secs(1), Duration::from_secs(15));
     loop {
-        tokio::time::sleep((after / 4).clamp(Duration::from_secs(1), Duration::from_secs(15))).await;
+        let before = Instant::now();
+        tokio::time::sleep(every).await;
+        if before.elapsed() >= every + Duration::from_secs(30) {
+            // Time spent suspended is neither time left alone nor silence from the CLI.
+            for s in app.sessions.lock().unwrap().values() {
+                s.count_idle_again();
+            }
+            continue;
+        }
         let mut all: Vec<_> = app.sessions.lock().unwrap().values().filter_map(|s| Some((s.left_alone()?, s.clone()))).collect();
         all.sort_by_key(|(t, _)| std::cmp::Reverse(*t));
         let mut short = crate::session::free_mb() < low_mb;
