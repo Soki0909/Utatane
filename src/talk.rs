@@ -1,13 +1,15 @@
 //! Conversations as the CLIs keep them, read from the end when somebody looks and
-//! forgotten again. There is no index, no copy, and nothing here ever writes to them.
+//! forgotten again. Only the Claude list keeps its summary in memory. Nothing here writes to the files.
 use crate::session::Kind;
 use crate::sqlite::{newest, Db};
 use serde::Serialize;
 use serde_json::Value;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
+use std::sync::{LazyLock, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Antigravity's desktop app keeps its own, apart from the CLI's.
 const APP: &str = ".gemini/antigravity";
@@ -542,22 +544,65 @@ pub fn elsewhere(kind: Kind, id: &str, closed: Option<u64>) -> bool {
     }
 }
 
+#[derive(Clone, Default)]
+struct ClaudeSummary {
+    cwd: Option<PathBuf>,
+    // Only read the rest once the conversation belongs to a Project.
+    title_and_answer: Option<(String, u64)>,
+}
+
+type ClaudeCache = HashMap<PathBuf, ((SystemTime, u64), ClaudeSummary)>;
+static CLAUDE_PAST: LazyLock<Mutex<ClaudeCache>> = LazyLock::new(Mutex::default);
+
+fn claude_past(cache: &Mutex<ClaudeCache>, root: &Path, holds: impl Fn(&str, &Path) -> Option<u32>, v: &mut Vec<(u32, Past, Option<PathBuf>)>) {
+    let files: Vec<_> = within(root).flat_map(within).filter_map(|f| {
+        let id = f.file_name()?.to_str()?.strip_suffix(".jsonl").filter(|i| is_id(i))?.to_string();
+        Some((f, id))
+    }).collect();
+    {
+        let seen: HashSet<_> = files.iter().map(|(f, _)| f).collect();
+        cache.lock().unwrap().retain(|f, _| seen.contains(f));
+    }
+    for (f, id) in files {
+        // Windows can give an old size or time in the directory listing.
+        let stamp = std::fs::metadata(&f).ok().and_then(|m| Some((m.modified().ok()?, m.len())));
+        let saved = stamp.and_then(|key| {
+            cache.lock().unwrap().get(&f).filter(|(k, _)| *k == key).map(|(_, s)| s.clone())
+        });
+        let missing = saved.is_none();
+        let mut summary = saved.unwrap_or_else(|| ClaudeSummary {
+            cwd: part(&f, false).iter().find_map(|l| l["cwd"].as_str()).map(PathBuf::from),
+            title_and_answer: None,
+        });
+        let project = summary.cwd.as_deref().and_then(|cwd| holds(&id, cwd));
+        let fill = project.is_some() && summary.title_and_answer.is_none();
+        if fill {
+            let end = part(&f, true);
+            let title = named(&end).unwrap_or_else(|| opening(Kind::Claude, &f));
+            let at = if title.is_empty() { 0 } else { answered(Kind::Claude, &f, &end) };
+            summary.title_and_answer = Some((title, at));
+        }
+        if let Some(key) = stamp.filter(|_| missing || fill) {
+            let mut all = cache.lock().unwrap();
+            // A simultaneous listing may already have filled this entry.
+            if !all.get(&f).is_some_and(|(k, s)| *k == key && s.title_and_answer.is_some()) {
+                all.insert(f.clone(), (key, summary.clone()));
+            }
+        }
+        if let (Some(project), Some(cwd), Some((title, at))) = (project, summary.cwd, summary.title_and_answer) {
+            if !title.is_empty() {
+                v.push((project, Past { kind: Kind::Claude, id, cwd, title, at }, Some(f)));
+            }
+        }
+    }
+}
+
 /// What was ever said to the three CLIs in the user's Projects, whoever started it,
 /// newest first. `holds` finds the Project of a conversation and its folder; `names` are the user's own.
 pub fn past(closed: &[Past], names: &std::collections::BTreeMap<String, String>, words: &str, holds: impl Fn(&str, &Path) -> Option<u32>) -> Vec<(u32, Past)> {
     let words = words.to_lowercase();
     let mut v: Vec<(u32, Past, Option<PathBuf>)> = vec![];
-    for f in within(home(".claude/projects")).flat_map(within) {
-        let Some(id) = f.file_name().and_then(|n| n.to_str()?.strip_suffix(".jsonl")).filter(|i| is_id(i)).map(str::to_string) else { continue };
-        let head = part(&f, false);
-        let Some(cwd) = head.iter().find_map(|l| l["cwd"].as_str()).map(PathBuf::from) else { continue };
-        let Some(project) = holds(&id, &cwd) else { continue };
-        let end = part(&f, true);
-        let title = named(&end).unwrap_or_else(|| opening(Kind::Claude, &f));
-        if !title.is_empty() {
-            v.push((project, Past { kind: Kind::Claude, id, cwd, title, at: answered(Kind::Claude, &f, &end) }, Some(f)));
-        }
-    }
+    claude_past(&CLAUDE_PAST, &home(".claude/projects"), &holds, &mut v);
     for (id, cwd) in agy_folders() {
         let (Some(project), Some(f)) = (holds(&id, &cwd), find(Kind::Agy, &id)) else { continue };
         let title = opening(Kind::Agy, &f);
@@ -732,6 +777,54 @@ fn said(kind: Kind, f: &Path, words: &str, look: &Look) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn claude_list_follows_files_and_projects() {
+        use std::io::Write;
+        let root = std::env::temp_dir().join(format!("utatane-claude-list-{}", std::process::id()));
+        let dir = root.join("work");
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("00000000-0000-4000-8000-000000000001.jsonl");
+        let no_cwd = dir.join("00000000-0000-4000-8000-000000000002.jsonl");
+        std::fs::write(&no_cwd, "{}\n").unwrap();
+        let user = serde_json::json!({"type": "user", "cwd": dir, "message": {"content": "opening words"}});
+        std::fs::write(&f, format!("{user}\n")).unwrap();
+        let cache = Mutex::default();
+        let list = |project| {
+            let mut v = vec![];
+            claude_past(&cache, &root, |_, cwd| if cwd == dir { project } else { None }, &mut v);
+            v.into_iter().map(|(p, past, _)| (p, past.title, past.at)).collect::<Vec<_>>()
+        };
+        assert!(list(None).is_empty());
+        assert!(cache.lock().unwrap()[&f].1.title_and_answer.is_none());
+        assert!(cache.lock().unwrap()[&no_cwd].1.cwd.is_none());
+        let first = list(Some(2));
+        assert_eq!((&first[0].1[..], first[0].2), ("opening words", modified(&f)));
+
+        let mut file = std::fs::OpenOptions::new().append(true).open(&f).unwrap();
+        let reply = serde_json::json!({"type": "assistant", "timestamp": "2026-12-27T00:00:00Z", "message": {"content": [{"type": "text", "text": "it answered"}]}});
+        writeln!(file, "{reply}").unwrap();
+        writeln!(file, "{{\"customTitle\":\"new title\"}}").unwrap();
+        drop(file);
+        let at = crate::quota::epoch("2026-12-27T00:00:00Z").unwrap();
+        assert_eq!(list(Some(2)), [(2, "new title".into(), at)]);
+
+        let old_time = std::fs::metadata(&f).unwrap().modified().unwrap();
+        let record = std::fs::read_to_string(&f).unwrap().replace("new title", "own title");
+        std::fs::write(&f, record).unwrap();
+        let file = std::fs::OpenOptions::new().write(true).open(&f).unwrap();
+        // A same-size edit within one second still changes the cache key on NTFS.
+        let second = old_time.duration_since(UNIX_EPOCH).unwrap().as_secs();
+        let next_time = UNIX_EPOCH + std::time::Duration::new(second, if old_time.duration_since(UNIX_EPOCH).unwrap().subsec_nanos() == 0 { 100 } else { 0 });
+        file.set_modified(next_time).unwrap();
+        drop(file);
+        assert_eq!(list(Some(3)), [(3, "own title".into(), at)]);
+
+        std::fs::remove_file(&f).unwrap();
+        assert!(list(Some(3)).is_empty());
+        assert!(!cache.lock().unwrap().contains_key(&f));
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     // As Claude Code 2.1.352 writes them.
     #[test]
