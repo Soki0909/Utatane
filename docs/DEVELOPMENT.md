@@ -33,6 +33,7 @@
     cargo test --release
     python bench/budget.py                       # 上限を超えたら失敗。結果は BUDGET.md へ
     python bench/core.py [--claude]              # 動作確認（--claude は短い質問を 1 回送る）
+    python bench/suspend.py                       # PC の停止から戻った直後の自動休眠（作り物の Claude を使う）
     python bench/mcp.py                          # MCP の窓口
     python bench/trust.py                        # 未知のフォルダで「信頼するか」に勝手に答えないこと
     python bench/startup.py                      # 起動時の質問、その許可、Codex の更新（作り物の Codex を使う。約 6 分）

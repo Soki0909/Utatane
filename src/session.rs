@@ -426,6 +426,13 @@ impl Session {
         (self.kind != Kind::Shell).then(|| Saved { id: self.id, project: self.project, kind: self.kind, cwd: self.cwd.clone(), title: i.title.clone(), name: i.name.clone(), conversation: i.native.clone(), spoken: i.spoken, answered: i.answered })
     }
 
+    pub fn count_idle_again(&self) {
+        let mut i = self.inner.lock().unwrap();
+        if i.state == State::Live {
+            i.last_output = Instant::now();
+        }
+    }
+
     /// How long nobody has looked and nothing has happened. None while in use.
     pub fn left_alone(&self) -> Option<std::time::Duration> {
         let i = self.inner.lock().unwrap();
