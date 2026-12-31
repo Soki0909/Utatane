@@ -119,6 +119,7 @@ pub struct App {
     pub asked: Mutex<HashMap<Kind, u64>>,
     pub cpu: crate::session::Cpu,
     pub window_memory: crate::window_memory::Memory,
+    pub awake: Mutex<crate::awake::Awake>,
     pub low_mb: u64,
     pub token: String,
     pub hosts: Vec<String>,
@@ -135,6 +136,11 @@ pub struct App {
 }
 
 impl App {
+    pub fn refresh_awake(&self, resumed: bool) {
+        let settings = self.home.options.lock().unwrap();
+        self.awake.lock().unwrap().refresh(settings.awake, resumed);
+    }
+
     pub fn session(&self, id: u32) -> Option<Arc<Session>> {
         self.sessions.lock().unwrap().get(&id).cloned()
     }
@@ -440,11 +446,14 @@ const LOOKED: Duration = Duration::from_secs(120);
 /// the one left alone the longest. Opening one resumes it. `sleep` refuses whenever
 /// something would be lost.
 pub async fn hibernate(app: Arc<App>, after: Duration, low_mb: u64) {
+    app.refresh_awake(false);
     let every = (after / 4).clamp(Duration::from_secs(1), Duration::from_secs(15));
     loop {
         let before = Instant::now();
         tokio::time::sleep(every).await;
-        if before.elapsed() >= every + Duration::from_secs(30) {
+        let resumed = before.elapsed() >= every + Duration::from_secs(30);
+        app.refresh_awake(resumed);
+        if resumed {
             // Time spent suspended is neither time left alone nor silence from the CLI.
             for s in app.sessions.lock().unwrap().values() {
                 s.count_idle_again();

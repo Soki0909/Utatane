@@ -35,6 +35,7 @@
     python bench/core.py [--claude]              # 動作確認（--claude は短い質問を 1 回送る）
     python bench/free_output.py                   # 端末の出力の解放と、起動途中で終了したときの配送（作り物の Claude を使う）
     python bench/suspend.py                       # PC の停止から戻った直後の自動休眠（作り物の Claude を使う）
+    python bench/quiet.py                         # 中身のない画面更新だけを送る会話の休眠（作り物の Claude を使う）
     python bench/mcp.py                          # MCP の窓口
     python bench/trust.py                        # 未知のフォルダで「信頼するか」に勝手に答えないこと
     python bench/startup.py                      # 起動時の質問、その許可、Codex の更新（作り物の Codex を使う。約 6 分）
@@ -101,3 +102,5 @@
 - Utatane から起動した Claude では、利用者自身のステータス行の代わりに残り枠を出す（設定で戻せる。戻すと残り枠は取れない）。
 - Antigravity に送った文は、起動オプションのうち `--model`、`--effort`、`--mode`、`--agent`、`--add-dir`、`--sandbox` だけを引き継ぐ。`--mode` がなければ、確認の多い既定のモードで動く（対話画面の既定は Auto）。確認を飛ばすオプションは渡さない。
 - Antigravity から MCP の道具を使うと、Antigravity 自身の確認が出る。事前の許可は全体の許可しかなく、使わない。
+
+画面オフ時の電源要求は、設定をオン・オフして `powercfg /requests` で SYSTEM の出入りと DISPLAY に出ないことを確かめる。AC と電池を切り替え、S0 の実機では画面オフのまま 30 分以上の作業とスマホからの開始を、設定のオン・オフそれぞれで試す。

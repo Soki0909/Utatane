@@ -515,15 +515,17 @@ const launch = run(async () => {
   const o = await api('/options')
   dialog('起動オプション', close => {
     const f = Object.keys(LAUNCH).map(k => [k, el('textarea', { rows: 2, placeholder: LAUNCH[k].replace(' ', '\n'), value: (o.args[k] ?? []).join('\n'), ariaLabel: KIND[k] })])
-    const line = el('input', { type: 'checkbox', checked: o.status_line }), consent = el('input', { type: 'checkbox', checked: o.consent })
+    const line = el('input', { type: 'checkbox', checked: o.status_line }), consent = el('input', { type: 'checkbox', checked: o.consent }), awake = el('input', { type: 'checkbox', checked: o.awake })
     const u = o.codex, day = new Date(u.at * 1000).toLocaleDateString('ja-JP', { month: 'numeric', day: 'numeric' })
     const last = u.failed ? `更新に失敗（${day}）: ${u.failed}` : u.to ? `前回の更新（${day}）: ${u.from} → ${u.to}` : ''
     return [el('form', { onsubmit: e => {
       e.preventDefault(); close()
-      run(async () => { await api('/options', { status_line: line.checked, consent: consent.checked, args: Object.fromEntries(f.map(([k, t]) => [k, t.value.split('\n').map(x => x.trim()).filter(Boolean)]).filter(([, a]) => a.length)) }); say('次に起動するセッションから使います') })()
+      run(async () => { await api('/options', { status_line: line.checked, consent: consent.checked, awake: awake.checked, args: Object.fromEntries(f.map(([k, t]) => [k, t.value.split('\n').map(x => x.trim()).filter(Boolean)]).filter(([, a]) => a.length)) }); say('保存しました。引数は次に起動するセッションから使います') })()
     } }, el('p', { cls: 'dim', textContent: '起動時に渡す引数を1行に1つずつ書きます。' }), ...f.map(([k, t]) => el('label', {}, KIND[k], t)),
       el('label', { cls: 'check' }, line, 'Claudeの下に残り枠を表示する（残り枠の取得に必要）'),
       el('label', { cls: 'check' }, consent, 'Codexの起動時の質問（追加したフォルダの信頼、更新）を許可する'),
+      el('label', { cls: 'check' }, awake, '電源につないでいる間は、画面を消しても動き続ける'),
+      el('small', { cls: 'dim', textContent: '電源ボタン、ふたを閉じる、手動のスリープでは止まります' }),
       el('details', {}, el('summary', { textContent: `信頼するフォルダ（${o.folders.length}）` }), ...o.folders.map(x => el('div', { textContent: x }))), ...last ? [el('p', { cls: 'dim', textContent: last })] : [], el('footer', {}, el('button', { type: 'button', textContent: 'やめる', onclick: close }), el('button', { cls: 'go', textContent: '保存' })))]
   })
 })
