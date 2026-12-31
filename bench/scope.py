@@ -11,6 +11,7 @@ import sys
 CHECKS = {
     "page": "node bench/ui.cjs pictures",
     "core": "python bench/core.py",
+    "free-output": "python bench/free_output.py",
     "suspend": "python bench/suspend.py",
     "mcp": "python bench/mcp.py",
     "antigravity": "python bench/agy_fake.py",
@@ -31,6 +32,7 @@ PLACES = [
     # These need the real agents or a person, so they run on the PC.
     (r"bench/(across|agents|agy|asks|choose|lifecycle|look|now_live|past|places|push|resume|trust|window|work)\.py|bench/shots\.cjs", set()),
     (r"bench/ui\.cjs", {"page"}),
+    (r"bench/free_output\.py", {"free-output"}),
     (r"bench/suspend\.py", {"suspend"}),
     (r"bench/(mcp|fake_mcp)\.py", {"mcp"}),
     (r"bench/agy_fake\.py", {"antigravity"}),

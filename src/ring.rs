@@ -6,6 +6,7 @@ pub struct Ring {
     buf: VecDeque<u8>,
     cap: usize,
     end: u64,
+    trimmed: bool,
 }
 
 pub enum Read {
@@ -17,7 +18,7 @@ pub enum Read {
 
 impl Ring {
     pub fn new(cap: usize) -> Self {
-        Self { buf: VecDeque::new(), cap, end: 0 }
+        Self { buf: VecDeque::new(), cap, end: 0, trimmed: false }
     }
 
     pub fn end(&self) -> u64 {
@@ -26,8 +27,10 @@ impl Ring {
 
     pub fn push(&mut self, data: &[u8]) {
         self.end += data.len() as u64;
-        let data = &data[data.len().saturating_sub(self.cap)..];
+        let skip = data.len().saturating_sub(self.cap);
+        let data = &data[skip..];
         let over = (self.buf.len() + data.len()).saturating_sub(self.cap);
+        self.trimmed |= skip != 0 || over != 0;
         self.buf.drain(..over);
         // Grow in steps up to exactly `cap`; doubling would overshoot it.
         let need = self.buf.len() + data.len();
@@ -42,6 +45,7 @@ impl Ring {
     pub fn clear(&mut self) {
         self.buf = VecDeque::new();
         self.end += 1;
+        self.trimmed = false;
     }
 
     /// `None` means a new reader.
@@ -56,11 +60,9 @@ impl Ring {
             _ => {
                 // A trimmed buffer can begin inside an escape sequence or a UTF-8
                 // character; begin at the next line instead.
-                let skip = if start == 0 {
-                    0
-                } else {
+                let skip = if self.trimmed {
                     self.buf.iter().position(|b| *b == b'\n').map_or(0, |i| i + 1)
-                };
+                } else { 0 };
                 Read::Reset(self.buf.range(skip..).copied().collect(), self.end)
             }
         }
@@ -120,4 +122,25 @@ mod tests {
         r.clear();
         assert_eq!(reset(r.read(Some(3), 99)).0, b"");
     }
+    #[test]
+    fn a_new_screen_starts_with_its_first_bytes() {
+        for b in [b"line".as_slice(), b"first\nsecond\n".as_slice()] {
+            let mut r = Ring::new(16);
+            r.push(b"old");
+            let old = r.end();
+            r.clear();
+            r.push(b);
+            for pos in [None, Some(old)] {
+                assert_eq!(reset(r.read(pos, 99)), (b.to_vec(), old + 1 + b.len() as u64));
+            }
+        }
+    }
+
+    #[test]
+    fn a_single_push_can_trim_the_first_line() {
+        let mut r = Ring::new(10);
+        r.push(b"111\n222\n333\n");
+        assert_eq!(reset(r.read(None, 99)), (b"222\n333\n".to_vec(), 12));
+    }
+
 }

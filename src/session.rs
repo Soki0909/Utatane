@@ -606,11 +606,11 @@ impl Session {
 
     /// A message of ours goes to agy without a screen. Its progress is shown in place of one.
     pub fn host(&self, job: Job, say: UnboundedSender<Say>) -> Res<()> {
-        self.ring.lock().unwrap().clear();
         let mut i = self.inner.lock().unwrap();
         if i.live.is_some() {
             return Err("already running".into());
         }
+        self.ring.lock().unwrap().clear();
         i.live = Some(Live { input: sync_channel(1).0, master: None, job });
         i.hosted = Some(say);
         i.state = State::Live;
@@ -633,6 +633,7 @@ impl Session {
         let mut i = self.inner.lock().unwrap();
         i.hosted = None;
         i.live = None;
+        self.ring.lock().unwrap().clear();
         i.ended = crate::quota::now();
         i.state = if died { State::Exited } else { State::Asleep };
         i.background = 0;
@@ -1023,6 +1024,8 @@ impl Session {
         };
         let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
         let mut writer = pair.master.take_writer().map_err(|e| e.to_string())?;
+        // The new CLI redraws the conversation itself.
+        self.ring.lock().unwrap().clear();
         let (input, rx) = sync_channel::<Vec<u8>>(64);
         // ConPTY opens by asking for the cursor and blocks until answered, and at
         // that point no browser is attached to do it.
@@ -1047,6 +1050,11 @@ impl Session {
                     d = d.strip_prefix(b"\x1b[6n").unwrap_or(d);
                 }
                 me.output(d);
+            }
+            // A wake may already have put fresh output in the ring.
+            let i = me.inner.lock().unwrap();
+            if i.live.is_none() {
+                me.ring.lock().unwrap().clear();
             }
         });
         let me = self.clone();
@@ -1293,8 +1301,6 @@ impl Session {
                 return if i.state == State::Live { Ok(()) } else { Err("still stopping".into()) };
             }
         }
-        // The CLI redraws the conversation itself.
-        self.ring.lock().unwrap().clear();
         self.spawn(codex)
     }
 

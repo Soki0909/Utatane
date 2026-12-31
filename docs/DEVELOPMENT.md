@@ -33,6 +33,7 @@
     cargo test --release
     python bench/budget.py                       # 上限を超えたら失敗。結果は BUDGET.md へ
     python bench/core.py [--claude]              # 動作確認（--claude は短い質問を 1 回送る）
+    python bench/free_output.py                   # 端末の出力の解放と、起動途中で終了したときの配送（作り物の Claude を使う）
     python bench/suspend.py                       # PC の停止から戻った直後の自動休眠（作り物の Claude を使う）
     python bench/mcp.py                          # MCP の窓口
     python bench/trust.py                        # 未知のフォルダで「信頼するか」に勝手に答えないこと
