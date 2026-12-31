@@ -269,7 +269,7 @@ pub fn agy() -> Res<PathBuf> {
 }
 
 /// The PATH we were started with comes first, which is how the tests put theirs before it.
-fn locate(exe: &str) -> Res<PathBuf> {
+pub(crate) fn locate(exe: &str) -> Res<PathBuf> {
     let c = CommandBuilder::new(exe);
     let paths = [std::env::var_os("PATH"), c.get_env("PATH").map(|p| p.to_os_string())];
     let all: Vec<PathBuf> = paths.iter().flatten().flat_map(|p| std::env::split_paths(p).collect::<Vec<_>>()).collect();

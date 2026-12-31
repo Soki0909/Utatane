@@ -242,6 +242,7 @@ export default function ({ $, el, icon, ib, kind, copy, api, run, KIND, project,
   function goes(q) {
     const s = by(q.session)
     if (q.sending) return '渡しました。読まれるのを待っています'
+    if (q.ci) return `PR #${q.ci} の検査の終わり待ち`
     const when = q.at ? `${stamp(q.at)} に送信` : q.now ? 'すぐ送信' : '手が空き次第送信'
     const withReason = reason => q.at ? `${when} · ${reason}` : reason
     if (s && live().quota[s.kind]?.windows.some(w => (!w.name.includes(' ') || w.name.startsWith('Gemini')) && w.left < 0.5 && w.reset * 1000 > Date.now())) return withReason('使用制限の解除待ち')
@@ -260,7 +261,7 @@ export default function ({ $, el, icon, ib, kind, copy, api, run, KIND, project,
     return [...wishes.length ? [el('h3', { textContent: `開始待ち ${wishes.length}件` })] : [], ...wishes.map((w, i) => el('div', { cls: 'job' }, el('small', { cls: 'dim', textContent: `${i + 1}番目 · ${project(w.project)?.name ?? ''} · ${KIND[w.kind]}${w.starting ? ' · 始めています' : ''}（${by(w.by) ? label(by(w.by)) : `#${w.by}`} から）` }),
       el('span', {}, !w.starting && ib('x', '開始を取り消す', run(() => command({ do: 'dismiss', n: w.n })))), el('p', { textContent: w.task }))),
     ...wishes.length && queue.length ? [el('h3', { textContent: '送る文' })] : [], ...queue.map(q => el('div', { cls: 'job' }, el('small', { cls: q.failed ? 'bad' : 'dim', textContent: `${to(q)} ${q.failed ?? goes(q)}${q.by ? `（${q.by}）` : ''}` }),
-      el('span', {}, ...q.sending ? [] : [q.failed ? ib('redo', 'もう一度', run(() => command({ do: 'retry', n: q.n }))) : !q.now && ib('now', 'すぐ送る', run(() => command({ do: 'hurry', n: q.n }))), ib('name', '取り消して編集', run(() => edit(q))), ib('x', '取り消す', run(() => command({ do: 'cancel', n: q.n })))]), el('p', { textContent: q.text }))),
+      el('span', {}, ...q.sending ? [] : [q.failed ? ib('redo', 'もう一度', run(() => command({ do: 'retry', n: q.n }))) : !q.now && !q.ci && ib('now', 'すぐ送る', run(() => command({ do: 'hurry', n: q.n }))), !q.ci && ib('name', '取り消して編集', run(() => edit(q))), ib('x', '取り消す', run(() => command({ do: 'cancel', n: q.n })))]), el('p', { textContent: q.text }))),
     ...gone.length ? [el('h3', { textContent: '取り消した予約' })] : [], ...gone.toReversed().map(g => el('div', { cls: 'job' }, el('small', { cls: 'dim', textContent: `${to(g)}${g.at ? ` ${stamp(g.at)}` : ''}${g.by ? `（${g.by}）` : ''}${g.who ? ` ${g.who} が取り消しました` : ''}` }),
       el('span', {}, ib('restore', '元に戻す', run(() => command({ do: 'restore', n: g.n }))), g.who && ib('check', '確認した', run(() => command({ do: 'forget', n: g.n })))), el('p', { textContent: g.text }))),
     ...shares.length ? [el('h3', { textContent: '自分の端末に公開中の画面' })] : [], ...shares.map(s => el('div', { cls: 'job' }, el('a', { textContent: `localhost:${s.port}`, href: s.url, target: '_blank', rel: 'noopener noreferrer' }), ib('x', '公開を止める', run(() => command({ do: 'unshare', at: s.at })))))]
