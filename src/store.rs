@@ -231,6 +231,8 @@ pub enum Command {
         id: u32,
         text: String,
         at: Option<u64>,
+        repeat: Option<crate::repeat::Rule>,
+        repeat_at: Option<String>,
         #[serde(default)]
         after_limit: bool,
         #[serde(default)]
@@ -348,9 +350,18 @@ pub async fn run(app: &Arc<App>, c: Command) -> Result<(), String> {
                 None => names.remove(&conversation),
             };
         }
-        Command::Queue { id, text, at, after_limit, now } => {
-            let at = if after_limit { Some(after_limit_of(app, id)?) } else { at };
-            crate::queue::add(app, id, &text, at, now, None)?;
+        Command::Queue { id, text, at, after_limit, now, repeat, repeat_at } => {
+            if let Some(rule) = repeat {
+                if at.is_some() || after_limit || now {
+                    return Err("繰り返しは PC の時刻を指定してください".into());
+                }
+                let time = repeat_at.as_deref().ok_or("繰り返す時刻を指定してください")?;
+                let (at, r) = crate::repeat::start(rule, time, crate::quota::now())?;
+                crate::queue::add_with(app, id, &text, Some(at), false, None, |q| q.repeat = Some(r))?;
+            } else {
+                let at = if after_limit { Some(after_limit_of(app, id)?) } else { at };
+                crate::queue::add(app, id, &text, at, now, None)?;
+            }
         }
         Command::Import { sessions, closed, quota } => import(app, sessions, closed, quota),
         Command::Unqueue { n } => crate::queue::take_back(app, n)?,

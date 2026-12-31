@@ -15,6 +15,7 @@ mod osc;
 mod push;
 mod queue;
 mod quota;
+mod repeat;
 mod ring;
 mod session;
 mod sqlite;
