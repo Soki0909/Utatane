@@ -115,24 +115,31 @@ async fn guard(Ax(app): S, req: Request, next: Next) -> Response {
     next.run(req).await
 }
 
-fn asset(kind: &'static str, gz: &'static [u8]) -> Response {
-    let h = [
-        (header::CONTENT_TYPE, kind),
-        (header::CONTENT_ENCODING, "gzip"),
-        (header::CACHE_CONTROL, "private, max-age=86400"),
-    ];
-    (h, Bytes::from_static(gz)).into_response()
+const CSP: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; frame-ancestors 'none'";
+
+fn matches_etag(h: &HeaderMap, etag: &str) -> bool {
+    h.get_all(header::IF_NONE_MATCH).iter().any(|v| {
+        let mut quoted = false;
+        v.as_bytes().split(|&b| {
+            if b == b'"' { quoted = !quoted; }
+            b == b',' && !quoted
+        }).any(|tag| {
+            let tag = tag.trim_ascii();
+            tag == b"*" || tag.strip_prefix(b"W/").unwrap_or(tag) == etag.as_bytes()
+        })
+    })
 }
 
-fn page(kind: &'static str, body: &'static str) -> Response {
-    let csp = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; frame-ancestors 'none'";
-    let h = [(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, "no-cache"), (header::CONTENT_SECURITY_POLICY, csp)];
-    (h, body).into_response()
-}
-
-/// A phone keeps an icon by its address, so a new drawing needs a new `?n` where it is named.
-fn icon(b: &'static [u8]) -> Response {
-    ([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "no-cache")], b).into_response()
+fn asset(req: &HeaderMap, kind: &'static str, cache: &'static str, etag: &'static str, b: &'static [u8], gzip: bool) -> Response {
+    let h = [(header::CACHE_CONTROL, cache), (header::ETAG, etag), (header::CONTENT_SECURITY_POLICY, CSP)];
+    if matches_etag(req, etag) {
+        return (StatusCode::NOT_MODIFIED, h).into_response();
+    }
+    let mut r = (h, [(header::CONTENT_TYPE, kind)], Bytes::from_static(b)).into_response();
+    if gzip {
+        r.headers_mut().insert(header::CONTENT_ENCODING, header::HeaderValue::from_static("gzip"));
+    }
+    r
 }
 
 async fn list(Ax(app): S) -> Json<Vec<Info>> {
@@ -536,21 +543,36 @@ async fn terminal(s: Arc<Session>, mut w: WebSocket) {
 }
 
 pub fn router(app: Arc<App>) -> Router {
-    let js = "text/javascript";
+    macro_rules! file {
+        ($kind:literal, $name:literal, $body:expr, $cache:literal, $gzip:literal) => {
+            get(|h: HeaderMap| async move {
+                asset(&h, $kind, $cache, include_str!(concat!(env!("OUT_DIR"), "/", $name, ".etag")), $body, $gzip)
+            })
+        };
+        (page $kind:literal, $name:literal) => {
+            file!($kind, $name, include_bytes!(concat!(env!("OUT_DIR"), "/", $name, ".gz")), "no-cache", true)
+        };
+        (gz $kind:literal, $name:literal) => {
+            file!($kind, $name, include_bytes!(concat!("../assets/", $name)), "private, max-age=86400", true)
+        };
+        (icon $name:literal) => {
+            file!("image/png", $name, include_bytes!(concat!("../assets/", $name)), "no-cache", false)
+        };
+    }
     Router::new()
-        .route("/", get(|| async { page("text/html; charset=utf-8", include_str!("../assets/index.html")) }))
-        .route("/app.js", get(move || async move { page(js, include_str!("../assets/app.js")) }))
-        .route("/xterm.mjs", get(move || async move { asset(js, include_bytes!("../assets/xterm.mjs.gz")) }))
-        .route("/fit.mjs", get(move || async move { asset(js, include_bytes!("../assets/fit.mjs.gz")) }))
-        .route("/xterm.css", get(|| async { asset("text/css", include_bytes!("../assets/xterm.css.gz")) }))
-        .route("/panel.js", get(move || async move { page(js, include_str!("../assets/panel.js")) }))
-        .route("/keys.js", get(move || async move { page(js, include_str!("../assets/keys.js")) }))
-        .route("/sw.js", get(move || async move { page(js, include_str!("../assets/sw.js")) }))
-        .route("/manifest.json", get(|| async { page("application/manifest+json", include_str!("../assets/manifest.json")) }))
-        .route("/icon-180.png", get(|| async { icon(include_bytes!("../assets/icon-180.png")) }))
-        .route("/icon-192.png", get(|| async { icon(include_bytes!("../assets/icon-192.png")) }))
-        .route("/icon-tab.png", get(|| async { icon(include_bytes!("../assets/icon-tab.png")) }))
-        .route("/icon-512.png", get(|| async { icon(include_bytes!("../assets/icon-512.png")) }))
+        .route("/", file!(page "text/html; charset=utf-8", "index.html"))
+        .route("/app.js", file!(page "text/javascript", "app.js"))
+        .route("/xterm.mjs", file!(gz "text/javascript", "xterm.mjs.gz"))
+        .route("/fit.mjs", file!(gz "text/javascript", "fit.mjs.gz"))
+        .route("/xterm.css", file!(gz "text/css", "xterm.css.gz"))
+        .route("/panel.js", file!(page "text/javascript", "panel.js"))
+        .route("/keys.js", file!(page "text/javascript", "keys.js"))
+        .route("/sw.js", file!(page "text/javascript", "sw.js"))
+        .route("/manifest.json", file!(page "application/manifest+json", "manifest.json"))
+        .route("/icon-180.png", file!(icon "icon-180.png"))
+        .route("/icon-192.png", file!(icon "icon-192.png"))
+        .route("/icon-tab.png", file!(icon "icon-tab.png"))
+        .route("/icon-512.png", file!(icon "icon-512.png"))
         .route("/live", get(live))
         .route("/api/do", post(command))
         .route("/api/dirs", get(dirs))
