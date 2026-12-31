@@ -28,6 +28,9 @@ pub struct Queued {
     pub ci_checked: u64,
     #[serde(default)]
     pub ci_errors: u8,
+    /// How many checks there were, all ended, at the last look.
+    #[serde(default)]
+    pub ci_seen: u32,
     /// Without waiting for the end of the work, where the CLI can take it.
     #[serde(default)]
     pub now: bool,
@@ -89,7 +92,7 @@ pub fn add_with(app: &App, session: u32, text: &str, at: Option<u64>, now: bool,
         return Err("待っている文が多すぎます".into());
     }
     forget_refusal(&q, &s);
-    let mut message = Queued { n, session, text: text.into(), at, ci: None, repeat: None, repeat_of: None, ci_checked: 0, ci_errors: 0, now: now && at.is_none(), from: by.as_ref().map(|b| b.0), by: by.map(|b| b.1), failed: None, sending: false };
+    let mut message = Queued { n, session, text: text.into(), at, ci: None, repeat: None, repeat_of: None, ci_checked: 0, ci_errors: 0, ci_seen: 0, now: now && at.is_none(), from: by.as_ref().map(|b| b.0), by: by.map(|b| b.1), failed: None, sending: false };
     configure(&mut message);
     q.push(message);
     drop(q);
@@ -322,9 +325,9 @@ pub async fn work(app: Arc<App>) {
             tokio::spawn(async move { store::announce(&app, session, "繰り返しの予約", reason).await; });
         }
         let mut first: Vec<Queued> = vec![];
-        let mut check_due = false;
+        let (mut check_due, mut expired) = (false, false);
         for q in app.queue.lock().unwrap().iter_mut().filter(|q| q.failed.is_none()) {
-            if crate::ci::expire(q, now) { app.home.touch(); }
+            expired |= crate::ci::expire(q, now);
             if q.ci.is_some() {
                 check_due |= crate::ci::due(q, now);
                 continue;
@@ -338,6 +341,7 @@ pub async fn work(app: Arc<App>) {
                 None => first.push(q.clone()),
             }
         }
+        if expired { app.home.touch(); }
         if check_due && checking.as_ref().is_none_or(|job| job.is_finished()) {
             checking = Some(tokio::spawn(crate::ci::poll(app.clone())));
         }

@@ -180,7 +180,7 @@ async fn call(app: &Arc<App>, me: &Arc<Session>, name: &str, a: &Value) -> Resul
                     _ if q.sending => "being handed over, too late to cancel".into(),
                     _ if q.failed.is_some() => "failed, waits for the user".into(),
                     _ if q.repeat.is_some() => { let r = q.repeat.as_ref().unwrap(); format!("{}; next {} (PC time)", r.rule.name(), r.local_at) },
-                    _ if q.ci.is_some() => format!("PR #{} の検査の終わり待ち", q.ci.unwrap()),
+                    _ if q.ci.is_some() => format!("when the checks of PR #{} end", q.ci.unwrap()),
                     Some(t) => format!("in {} minutes", t.saturating_sub(quota::now()).div_ceil(60)),
                     None if q.may_cut_in() => "now, between two steps of its work".into(),
                     None => "when it is at rest".to_string(),
