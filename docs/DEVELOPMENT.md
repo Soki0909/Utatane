@@ -58,7 +58,7 @@
     python bench/past.py <フォルダ>               # Utatane の外で始めた会話の一覧と再開
     python bench/look.py <フォルダ>               # 早めの再休眠と、作業中の数え方
 
-`ui.cjs` と `shots.cjs` は、`NODE_PATH` に playwright-core を置いたフォルダを指定する。
+`ui.cjs` と `shots.cjs` は、`NODE_PATH` に playwright-core を置いたフォルダを指定する。`page.goto` だけが時間切れになるときは、Windows のプロキシの自動検出で Edge が止まっていることがある（`--no-proxy-server` を付けて Edge を起動すると分かる）。
 
 ## README の図
 
