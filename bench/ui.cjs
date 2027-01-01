@@ -451,6 +451,11 @@ for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || ke
     check('a tap on the terminal brings up no keyboard', await p.evaluate(() => !document.activeElement?.matches('input,textarea')))
     await finger('touchStart', box.y + 60); for (let y = 90; y <= 390; y += 30) { await finger('touchMove', box.y + y); await p.waitForTimeout(16) } await p.waitForTimeout(150); await finger('touchEnd'); await p.waitForTimeout(500)
     const back = await shows(); check('a drag scrolls back', !back.includes('line 200') && /line 1[5-9]\d/.test(back), back.trim().slice(0, 30))
+    // Read back, it stays there whatever comes, and what is sent is seen.
+    await p.fill('#text', 'sleep 2; "CAME " + "LATER"'); await p.tap('#send button:not([type=button])'); await p.waitForTimeout(600)
+    await finger('touchStart', box.y + 60); for (let y = 90; y <= 390; y += 30) { await finger('touchMove', box.y + y); await p.waitForTimeout(16) } await p.waitForTimeout(150); await finger('touchEnd'); await p.waitForTimeout(300)
+    const still = await shows(); await p.waitForTimeout(3000); check('new output does not move what is read', still === await shows() && !still.includes('CAME LATER'), still.trim().slice(0, 30))
+    await p.fill('#text', '"SENT " + "NOW"'); await p.tap('#send button:not([type=button])'); await p.waitForTimeout(1500); const end = await shows(); check('sending goes back to the end', end.includes('CAME LATER') && end.includes('SENT NOW'), end.trim().slice(-60))
     // One with a screen of its own, which asks for the mouse, gets a wheel and no clicks.
     fs.writeFileSync(path.join(tmp, 'mouse.cjs'), `process.stdin.setRawMode(true); process.stdout.write('\\x1b[?1049h\\x1b[?1000h\\x1b[?1006hOWN'); let up = 0, other = 0; process.stdin.on('data', d => { for (const m of String(d).matchAll(/\\x1b\\[<(\\d+);/g)) m[1] === '64' ? up++ : other++; process.stdout.write('\\x1b[H\\x1b[2JOWN up' + up + ' other' + other + ' ') }); setTimeout(() => { process.stdout.write('\\x1b[?1000l\\x1b[?1049l'); process.exit() }, 6000)`)
     await p.fill('#text', `node "${path.join(tmp, 'mouse.cjs')}"`); await p.tap('#send button:not([type=button])'); await p.waitForFunction(() => document.querySelector('.xterm-rows').textContent.startsWith('OWN'), null, { timeout: 9000 })
