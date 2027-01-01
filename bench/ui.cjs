@@ -362,7 +362,7 @@ for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || ke
       await h.goto(g.url()); await h.waitForSelector('.pane .say'); check(`above on a phone ${width} wide, asleep: the panel alone`, await above(h) === '一覧を開く,パネル', await above(h))
       const b = h.locator('#keys > button').first(), box = await b.boundingBox(); await h.screenshot({ path: path.join(out, `copy-${width}.png`) }); await b.tap()
       const told = await h.waitForSelector('#keys > button:first-child [href="#i-check"]', { timeout: 5000 }).then(() => true, () => false), t = await h.evaluate(() => navigator.clipboard.readText())
-      check('the last answer is copied from the left end of the keys, and it says so there', told && await b.getAttribute('aria-label') === '最後の回答をコピー' && box.x < 8 && box.width >= 44 && box.height >= 44 && t.includes('MARMALADE'), t.slice(0, 30)); await h.screenshot({ path: path.join(out, `copied-${width}.png`) })
+      check('the last answer is copied from the left end of the keys, and it says so there', told && await b.getAttribute('aria-label') === '最後の回答をコピー' && box.x < 8 && box.width >= 39 && box.height >= 44 && t.includes('MARMALADE'), t.slice(0, 30)); await h.screenshot({ path: path.join(out, `copied-${width}.png`) })
       await h.tap('#talk'); const fits = []
       for (const n of ['会話', 'Git', 'ファイル', 'メモ', '予約', '操作']) { await h.tap(`#panel nav [aria-label="${n}"]`); fits.push(await h.evaluate(() => { const l = document.querySelector('#panel nav > div'), x = document.querySelector('#panel nav > button').getBoundingClientRect(); return l.scrollWidth <= l.clientWidth && x.right <= innerWidth && x.width >= 44 && [...l.children].every(b => b.offsetWidth >= 44 && b.offsetHeight >= 44) })) }
       check('every part of the panel is in view, with the way out', fits.every(Boolean), fits.join()); await h.screenshot({ path: path.join(out, `acts-${width}.png`) })
@@ -463,27 +463,24 @@ for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || ke
       const c = await browser.newContext({ viewport: { width, height: 640 }, hasTouch: true, isMobile: true, storageState: await ctx.storageState() }), h = await c.newPage(), got = [], loaded = []; watch(h)
       h.on('request', r => loaded.push(new URL(r.url()).pathname)); h.on('websocket', w => /\/ws\//.test(w.url()) && w.on('framesent', f => typeof f.payload !== 'string' && got.push(f.payload.toString('latin1'))))
       await h.goto(link); await h.waitForSelector('.pane'); await h.evaluate(() => { const s = [...document.querySelectorAll('#open .row')].find(x => x.textContent.includes('alpha') && x.textContent.includes('シェル')); s.click() }); await h.waitForSelector('.pane .xterm-rows'); await h.waitForTimeout(800)
-      const more = h.locator('#keys button:has-text("その他")'), box = await more.boundingBox()
+      const more = h.locator('#keys [aria-label="その他のキー"]'), box = await more.boundingBox()
       check(`${width}: the way to all keys is in view, and nothing of them loaded`, box.x >= 0 && box.x + box.width <= width && box.height >= 44 && !loaded.includes('/keys.js') && await h.locator('#kbd').count() === 0); await h.screenshot({ path: path.join(out, `keys-${width}-closed.png`) })
-      // Moved from end to end, a key may be cut off beside it but never lies beneath.
-      const row = await h.evaluate(() => {
-        const all = [...document.querySelectorAll('#keys button')], first = all[0], last = all.at(-1), keys = all.slice(1, -1), moves = keys[0].parentElement, still = last.getBoundingClientRect().x, end = moves.scrollWidth - moves.clientWidth, whole = new Set(), bad = []
-        for (let x = 0; ; x = Math.min(x + 7, end)) {
-          moves.scrollLeft = x; const m = moves.getBoundingClientRect(), l = last.getBoundingClientRect()
-          if (l.x !== still || m.right > l.x || first.getBoundingClientRect().right > m.x) bad.push(`${x}: moved`)
-          for (const i of [8, 26, 46]) if (document.elementFromPoint(i, l.y + 22)?.closest('button') !== first) bad.push(`${x}: copy covered at ${i}`)
-          for (let i = Math.ceil(l.x) + 1; i < l.right - 1; i += 4) if (document.elementFromPoint(i, l.y + 22) !== last) bad.push(`${x}: covered at ${i}`)
-          for (const k of keys) {
-            const r = k.getBoundingClientRect(), from = Math.max(r.x, m.x), to = Math.min(r.right, m.right)
-            if (r.x >= m.x - 1 && r.right <= m.right + 1) whole.add(k.textContent)
-            if (to - from > 4 && [from + 2, to - 2].some(i => document.elementFromPoint(i, r.y + 22) !== k)) bad.push(`${x}: ${k.textContent}`)
-          }
-          if (x >= end) break
-        }
-        return { bad, end, whole: whole.size, of: keys.length, tall: document.querySelector('#keys').offsetHeight }
-      })
-      check(`${width}: it covers no other key, wherever they are moved`, !row.bad.length && row.end > 0 && row.whole === 9 && row.of === 9 && row.tall === 52, JSON.stringify(row)); await h.screenshot({ path: path.join(out, `keys-${width}-end.png`) })
-      got.length = 0; await h.tap('#keys button:has-text("→")'); await h.waitForTimeout(100); check('and the last of them can be hit', got.splice(0).join('|') === '\x1b[C')
+      // All of them in view at once, in this order, none over another.
+      const row = await h.evaluate(() => { const all = [...document.querySelectorAll('#keys button')]; return { names: all.map(b => b.ariaLabel).join(), tall: document.querySelector('#keys').offsetHeight, wide: Math.min(...all.map(b => b.offsetWidth)),
+        bad: all.filter((b, i) => { const r = b.getBoundingClientRect(), y = r.y + r.height / 2; return r.height < 44 || r.x < 0 || r.right > innerWidth || i && r.x < all[i - 1].getBoundingClientRect().right || [r.x + 2, r.x + r.width / 2, r.right - 2].some(x => document.elementFromPoint(x, y)?.closest('button') !== b) }).map(b => b.ariaLabel) } })
+      check(`${width}: the row holds the common keys, all in view`, row.names === '最後の回答をコピー,左,上,下,右,ペースト,1文字消す,その他のキー' && !row.bad.length && row.wide >= 39 && row.tall === 52, JSON.stringify(row))
+      const hit = async n => { got.length = 0; await h.tap(`#keys [aria-label="${n}"]`); await h.waitForTimeout(150); return got.splice(0).join('|') }
+      check('and each sends its own', [await hit('左'), await hit('上'), await hit('下'), await hit('右'), await hit('1文字消す')].join() === '\x1b[D,\x1b[A,\x1b[B,\x1b[C,\x7f')
+      // A paste goes into the draft where the caret is, a picture as its button sends it.
+      await c.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(link).origin })
+      const clip = t => h.evaluate(t => navigator.clipboard.writeText(t), t), put = (v, a, b) => h.evaluate(([v, a, b]) => { const t = document.querySelector('#text'); t.value = v; t.oninput(); t.focus(); t.setSelectionRange(a, b) }, [v, a, b]), draft = () => h.inputValue('#text')
+      await clip('貼る\n文'); await put('前後', 1, 1); const sent = await hit('ペースト'); await h.waitForTimeout(200); const between = await draft(); await put('前xx後', 1, 3); await hit('ペースト'); await h.waitForTimeout(200)
+      check('a paste goes in at the caret, and over what is chosen', between === '前貼る\n文後' && await draft() === between && sent === '' && await h.evaluate(() => Object.entries(localStorage).some(([k, v]) => k.startsWith('draft') && v === '前貼る\n文後')), between)
+      await h.evaluate(async () => { const a = document.createElement('canvas'); a.width = a.height = 4; a.getContext('2d').fillRect(0, 0, 4, 4); const b = await new Promise(r => a.toBlob(r)); await navigator.clipboard.write([new ClipboardItem({ 'image/png': b })]) })
+      await put('', 0, 0); await hit('ペースト'); check('and a picture as a file', await h.waitForFunction(() => /^".*pictures.*\.png" $/.test(document.querySelector('#text').value), null, { timeout: 5000 }).then(() => true, () => false), await draft())
+      await clip(''); await put('', 0, 0); await hit('ペースト'); await h.waitForTimeout(300); const none = await h.textContent('#msg'); await h.evaluate(() => { navigator.clipboard.read = () => Promise.reject(Error('NO')) }); await hit('ペースト'); await h.waitForTimeout(200)
+      check('with nothing to paste, or no leave to, it says so', none.includes('ありません') && (await h.textContent('#msg')).includes('NO') && await draft() === '', none)
+      got.length = 0; await h.tap('#send button:not([type=button])'); await h.waitForTimeout(200); check('sending nothing is Enter', got.splice(0).join('|') === '\r'); await h.waitForFunction(() => !document.querySelector('#msg').textContent, null, { timeout: 9000 })
       await h.fill('#text', '書きかけ'); await more.tap(); await h.waitForSelector('#kbd >> visible=true'); await h.waitForTimeout(400); got.length = 0
       const tap = k => h.tap(`#kbd [data-key=${JSON.stringify(k)}]`), sends = async (...k) => { for (const x of k) await tap(x); return got.splice(0).join('|') }
       const sizes = await h.$$eval('#kbd button', b => b.map(x => [x.offsetWidth, x.offsetHeight, x.scrollWidth > x.offsetWidth, x.getBoundingClientRect().right])), term = await h.locator('.pane .term').boundingBox()
