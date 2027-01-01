@@ -15,7 +15,7 @@ const HELD = ['Ctrl', 'Alt', 'Shift', 'Fn']
 // As on the small keyboard of a laptop.
 const FN = { ...Object.fromEntries([...'1234567890-^'].map((c, i) => [c, `F${i + 1}`])), ArrowLeft: 'Home', ArrowRight: 'End', ArrowUp: 'PageUp', ArrowDown: 'PageDown', Backspace: 'Delete' }
 const FACE = { Shift: '⇧', Backspace: '⌫', Enter: '⏎', ArrowLeft: '←', ArrowUp: '↑', ArrowDown: '↓', ArrowRight: '→', PageUp: 'PgUp', PageDown: 'PgDn', Delete: 'Del', ' ': '' }
-const NAME = { ' ': 'スペース', Close: 'キーボードを閉じる' }
+const NAME = { ' ': 'スペース', Close: 'キーボードを閉じる', Backspace: '1文字消す', ArrowLeft: '左', ArrowUp: '上', ArrowDown: '下', ArrowRight: '右' }
 // What a terminal sends: by a letter, or by a number and `~`.
 const LETTER = { ArrowUp: 'A', ArrowDown: 'B', ArrowRight: 'C', ArrowLeft: 'D', Home: 'H', End: 'F', F1: 'P', F2: 'Q', F3: 'R', F4: 'S' }
 const NUMBER = { Delete: 3, PageUp: 5, PageDown: 6, F5: 15, F6: 17, F7: 18, F8: 19, F9: 20, F10: 21, F11: 23, F12: 24 }
