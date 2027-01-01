@@ -1239,7 +1239,11 @@ impl Session {
             };
         }
         i.attended = Some(Instant::now());
-        if self.kind != Kind::Codex && !terminal_reply(&d) {
+        // Claude's permission selection stays put on an SGR wheel event.
+        let claude_mouse = self.kind == Kind::Claude && d.starts_with(SGR_MOUSE);
+        if self.kind != Kind::Codex && (claude_mouse || !terminal_reply(&d))
+            && !(claude_mouse && sgr_wheel_only(&d))
+        {
             if let Some(a) = &mut i.ask {
                 // The selection may have moved, so a button could now mean something else.
                 a.plain = false;
@@ -1353,6 +1357,30 @@ impl Session {
 
 fn wanted(m: &serde_json::Value) -> String {
     format!("{} {}", m["tool_name"], m["tool_input"])
+}
+
+const SGR_MOUSE: &[u8] = b"\x1b[<";
+
+fn sgr_wheel_only(mut input: &[u8]) -> bool {
+    if input.is_empty() {
+        return false;
+    }
+    let digits = |field: &&[u8]| !field.is_empty() && field.iter().all(u8::is_ascii_digit);
+    while let Some(report) = input.strip_prefix(SGR_MOUSE) {
+        let Some(end) = memchr::memchr(b'M', report) else { return false };
+        let mut fields = report[..end].split(|&b| b == b';');
+        let Some(button) = fields.next().filter(digits).and_then(|b| std::str::from_utf8(b).ok()) else { return false };
+        let Ok(button) = button.parse::<u8>() else { return false };
+        if !matches!(button & !(4 | 8 | 16), 64 | 65)
+            || fields.next().filter(digits).is_none()
+            || fields.next().filter(digits).is_none()
+            || fields.next().is_some()
+        {
+            return false;
+        }
+        input = &report[end + 1..];
+    }
+    input.is_empty()
 }
 
 /// The terminal page answering a query, not a person typing.
@@ -1537,6 +1565,53 @@ mod tests {
         key("1");
         s.does(Doing::Idle, 0);
         assert_eq!(s.busy(), None);
+    }
+
+    fn write_during_ask(kind: Kind, input: &[u8], plain: bool) {
+        let base = claude();
+        let s = if kind == Kind::Claude {
+            base
+        } else {
+            Session::asleep(Saved::of(2, 1, kind, PathBuf::new(), String::new(), None, "x".into()), 1024, base.home.clone())
+        };
+        let (send, recv) = sync_channel(1);
+        {
+            let mut i = s.inner.lock().unwrap();
+            i.state = State::Live;
+            i.attended = None;
+            i.live = Some(Live { input: send, master: None, job: Job(std::ptr::null_mut()) });
+        }
+        s.asks("?".into(), true, None);
+        s.write(input.to_vec()).unwrap();
+        assert_eq!(recv.try_recv().unwrap(), input);
+        let i = s.inner.lock().unwrap();
+        assert!(i.attended.is_some());
+        let a = i.ask.as_ref().unwrap();
+        assert_eq!((a.plain, a.touched), (plain, !plain));
+    }
+
+    #[test]
+    fn sgr_wheel_keeps_claudes_answer_buttons() {
+        write_during_ask(Kind::Claude, b"\x1b[<64;12;5M\x1b[<93;3;4M", true);
+        write_during_ask(Kind::Agy, b"\x1b[<65;12;5M", false);
+    }
+
+    #[test]
+    fn other_input_still_hides_claudes_answer_buttons() {
+        for input in [
+            b"\x1b[A".as_slice(),
+            b"\x1b[<0;12;5M",
+            b"\x1b[<32;12;5M",
+            b"\x1b[M\x60!!",
+            b"\x1b[<64;12;5m",
+            b"\x1b[<64;;5M",
+            b"\x1b[<+64;12;5M",
+            b"\x1b[<64;12;5M\x1b[A",
+            b"\x1b[<64;12;5Mc",
+            b"x",
+        ] {
+            write_during_ask(Kind::Claude, input, false);
+        }
     }
 
     // The order of events in these is as recorded from Claude Code 2.1.352.
