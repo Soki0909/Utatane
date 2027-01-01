@@ -176,6 +176,11 @@ class Pane {
     if (this.ws?.readyState === 1) { this.ws.send(enc.encode(d)); return true }
     say('未接続です'); return false
   }
+  send(d) {
+    if (!this.input(d)) return false
+    if (this.term?.buffer.active.type === 'normal') this.term.scrollToBottom()
+    return true
+  }
   stop() {
     clearTimeout(this.retry)
     if (!this.term) return
@@ -194,7 +199,7 @@ const hand = run(async (id, files) => {
   }
 })
 const pictures = l => [...l ?? []].filter(f => f.type.startsWith('image/'))
-const input = d => panes.get(focus)?.input(d) ?? (say('開いているセッションがありません'), false)
+const input = d => panes.get(focus)?.send(d) ?? (say('開いているセッションがありません'), false)
 
 // ---- layout: a tree of { d: 'h'|'v', r, a, b } whose leaves are session ids
 
@@ -567,7 +572,7 @@ $('send').onsubmit = e => {
   })()
   if (t && !input(t.includes('\n') ? `\x1b[200~${t}\x1b[201~` : t)) return
   draft.value = ''; delete store[`draft${id}`]
-  setTimeout(() => panes.get(id)?.input('\r'), t ? 180 : 0)
+  setTimeout(() => panes.get(id)?.send('\r'), t ? 180 : 0)
 }
 function shortcut(e) {
   if (e.type !== 'keydown' || !e.altKey || e.ctrlKey || !/^Digit[1-9]$/.test(e.code)) return false
