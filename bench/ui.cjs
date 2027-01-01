@@ -456,6 +456,27 @@ for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || ke
     await p.fill('#text', `node "${path.join(tmp, 'mouse.cjs')}"`); await p.tap('#send button:not([type=button])'); await p.waitForFunction(() => document.querySelector('.xterm-rows').textContent.startsWith('OWN'), null, { timeout: 9000 })
     await p.touchscreen.tap(150, box.y + 100); await finger('touchStart', box.y + 60); for (let y = 90; y <= 390; y += 30) { await finger('touchMove', box.y + y); await p.waitForTimeout(16) } await p.waitForTimeout(150); await finger('touchEnd'); await p.waitForTimeout(600)
     const own = await shows(); check('a program of its own screen gets it as a wheel', +own.match(/up(\d+)/)?.[1] >= 10 && own.includes('other0'), own.trim().slice(0, 40)); await p.waitForTimeout(5000)
+    // The output that held its modes may have been dropped by the time a phone comes back. A core with a short history.
+    {
+    const small = spawn(exe, ['--tray', '0', '--port', '18815', '--ring-kb', '32', '--data', path.join(tmp, 'small')], { env }), at = await new Promise(r => small.stdout.once('data', b => r(String(b).trim())))
+    try {
+      fs.writeFileSync(path.join(tmp, 'much.cjs'), `process.stdin.setRawMode(true); process.stdout.write('\\x1b[?1049h\\x1b[?1000h\\x1b[?1006h'); let n = 0, up = 0
+        const draw = w => process.stdout.write('\\x1b[H' + Array.from({ length: 30 }, (_, i) => (w + ' up' + up + ' ' + i + ' ' + Math.random().toString(36).repeat(2)).slice(0, 40).padEnd(40) + '\\r\\n').join(''))
+        const t = setInterval(() => { draw(++n < 120 ? 'BUSY' : 'DONE'); if (n >= 120) clearInterval(t) }, 20)
+        process.stdin.on('data', d => { if (String(d)[0] === 'q') { process.stdout.write('\\x1b[?1006l\\x1b[?1000l\\x1b[?1049l'); process.exit() } up += (String(d).match(/\\x1b\\[<64;/g) ?? []).length; if (n >= 120) draw('DONE') })`)
+      const c = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), h = await c.newPage(), got = []; watch(h)
+      h.on('websocket', w => /\/ws\//.test(w.url()) && w.on('framereceived', f => typeof f.payload !== 'string' && got.push(f.payload)))
+      await c.request.get(at); await c.request.post(new URL('/api/do', at).href, { headers: { Origin: new URL(at).origin }, data: { do: 'import', closed: [], sessions: [], quota } })
+      await h.goto(at); await h.evaluate(cwd => fetch('/api/s', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'shell', cwd }) }), roots[0]); await h.reload(); await h.waitForSelector('.pane .xterm-rows'); await h.waitForTimeout(1500)
+      const type = async t => { await h.fill('#text', t); await h.tap('#send button:not([type=button])') }, has = t => h.waitForFunction(t => document.querySelector('.xterm-rows')?.textContent.includes(t), t, { timeout: 15000 })
+      const again = async () => { got.length = 0; await h.reload(); await h.waitForSelector('.pane .xterm-rows'); await h.waitForTimeout(1200); return String(got.reduce((a, b) => b.length > a.length ? b : a, Buffer.alloc(0))) }
+      await type(`node "${path.join(tmp, 'much.cjs')}"`); await has('DONE'); const first = await again(), box = await h.locator('.pane .term').boundingBox(), cdp = await c.newCDPSession(h)
+      const finger = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 150, y }] })
+      await finger('touchStart', box.y + 60); for (let y = 90; y <= 390; y += 30) { await finger('touchMove', box.y + y); await h.waitForTimeout(16) } await h.waitForTimeout(150); await finger('touchEnd'); await h.waitForTimeout(600)
+      const up = +(await h.textContent('.xterm-rows')).match(/up(\d+)/)?.[1]; check('it still scrolls after coming back to a long output', up >= 10 && first.startsWith('\x1b[?1049h\x1b[?1000h'), `${up} ${JSON.stringify(first.slice(0, 30))}`)
+      await type('q'); await h.waitForTimeout(800); await type('1..9000 | % { "line $_" }; "THE " + "END"'); await has('THE END'); const then = await again()
+      check('and what has ended is not brought back', !/\x1b\[\?(1049|1000|1006)h/.test(then) && then.includes('line 8999'), JSON.stringify(then.slice(0, 30))); await c.close()
+    } finally { small.kill() } }
     // Every key of a PC, each sent by itself, on the narrowest and a common phone.
     {
     const asked = []; ctx.on('request', r => asked.push(r.url()))
