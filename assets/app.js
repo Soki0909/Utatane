@@ -195,7 +195,14 @@ const hand = run(async (id, files) => {
     const path = await api('/picture', f)
     say('')
     const p = `"${path}" `
-    if (phone.matches) { draft.value += p; draft.oninput() } else panes.get(id)?.input(`\x1b[200~${p}\x1b[201~`)
+    if (phone.matches) {
+      if (focus === id && drafting === id) {
+        draft.value += p; draft.oninput()
+      } else if (by(id)) {
+        const key = 'draft' + id
+        store[key] = (store[key] ?? '') + p
+      } else return say('画像を追加するセッションがありません')
+    } else panes.get(id)?.input(`\x1b[200~${p}\x1b[201~`)
   }
 })
 const pictures = l => [...l ?? []].filter(f => f.type.startsWith('image/'))
@@ -544,15 +551,21 @@ if (navigator.serviceWorker) navigator.serviceWorker.onmessage = e => { if (by(e
 
 // ---- keys and drafts
 
-const keys = { Esc: '\x1b', '⏎': '\r', Tab: '\t', '⇧Tab': '\x1b[Z', '^C': '\x03', '↑': '\x1b[A', '↓': '\x1b[B', '←': '\x1b[D', '→': '\x1b[C' }
-for (const [l, k] of Object.entries(keys)) $('keys').firstChild.append(el('button', { textContent: l, onclick: () => input(k) }))
 // The last answer, whole: in the bar above on a PC, on a phone where the thumb is.
 const lasts = [$('last'), ib('copy', '最後の回答をコピー')]
 for (const b of lasts) b.onclick = run(e => copy(answer(by(focus)), e.currentTarget))
-$('keys').prepend(lasts[1])
 // All the others, loaded when first wanted.
 let board
-$('keys').append(el('button', { textContent: 'その他', onclick: run(async () => (board ??= (await import('/keys.js')).default({ $, el, icon, input }))()) }))
+$('keys').append(
+  lasts[1],
+  ib('back', '左', () => input('\x1b[D')),
+  ib('up', '上', () => input('\x1b[A')),
+  ib('down', '下', () => input('\x1b[B')),
+  ib('forward', '右', () => input('\x1b[C')),
+  ib('paste', 'ペースト', paste),
+  ib('backspace', '1文字消す', () => input('\x7f')),
+  ib('more', 'その他のキー', run(async () => (board ??= (await import('/keys.js')).default({ $, el, icon, input }))())),
+)
 const draft = $('text')
 let drafting
 function drafts() {
@@ -560,6 +573,28 @@ function drafts() {
   drafting = focus; draft.value = store[`draft${focus}`] ?? ''
 }
 draft.oninput = () => { draft.value ? store[`draft${focus}`] = draft.value : delete store[`draft${focus}`] }
+async function paste() {
+  const id = focus
+  if (id == null) return say('開いているセッションがありません')
+  if (!navigator.clipboard?.read) return say('このブラウザーではクリップボードを読み取れません')
+  try {
+    // Safari needs the read to start during the click itself.
+    const items = await navigator.clipboard.read()
+    const files = await Promise.all(items.flatMap(item => {
+      const type = item.types.find(t => t.startsWith('image/'))
+      return type ? [item.getType(type)] : []
+    }))
+    const plain = files.length ? null : items.find(item => item.types.includes('text/plain'))
+    const text = plain ? await (await plain.getType('text/plain')).text() : ''
+    if (focus !== id || drafting !== id) return say('セッションが切り替わったため、ペーストを中止しました')
+    if (files.length) return hand(id, files)
+    if (!text) return say('クリップボードに貼り付けられる文や画像がありません')
+    draft.setRangeText(text, draft.selectionStart, draft.selectionEnd, 'end')
+    draft.oninput()
+  } catch (e) {
+    say('クリップボードを読み取れませんでした。' + e.message)
+  }
+}
 $('send').onsubmit = e => {
   e.preventDefault()
   const t = draft.value, id = focus
