@@ -149,31 +149,56 @@ export default function ({ $, el, icon, ib, kind, copy, api, run, KIND, project,
   }
   const HOW = { M: '変更', A: '追加', D: '削除', R: '改名', C: '複製', U: '競合', '?': '未追跡', T: '種類' }
   VIEWS.Git = () => {
-    const dir = base()
-    if (!dir) return none('Projectを選んでください')
-    const q = x => `/git?dir=${encodeURIComponent(dir)}${x}`, home = () => go('Git')
-    return view(async () => {
-      const g = await api(q(''))
-      const row = (f, staged) => el('button', { cls: 'row', onclick: () => f.how === '??' ? f.name.endsWith('/') ? files(`${g.top}/${f.name}`, home) : read(`${g.top}/${f.name}`, home) : view(async () => [colored(await api(q(`&file=${encodeURIComponent(f.name)}&staged=${staged}`)))], back(home, f.name)) },
+    const p = here()
+    if (!p) return none('Projectを選んでください')
+    const url = '/git?project=' + p.id, cwd = base()
+    const select = el('select', { ariaLabel: 'Worktree', title: 'Worktree' })
+    const picker = el('div', { cls: 'top worktrees' }, icon('git'), select)
+    const q = x => url + '&dir=' + encodeURIComponent(select.value) + x
+    const entry = path => q('&read=' + encodeURIComponent(path))
+    const home = () => view(async () => overview(await api(q(''))), picker)
+    select.onchange = home
+    function overview(g) {
+      const row = (f, staged) => el('button', { cls: 'row', onclick: () => f.how === '??'
+        ? f.name.endsWith('/') ? files(f.name.slice(0, -1), home, entry) : read(f.name, home, entry)
+        : view(async () => [colored(await api(q('&file=' + encodeURIComponent(f.name) + '&staged=' + staged)))], back(home, f.name)) },
         el('span', { textContent: f.name }), el('small', { textContent: HOW[f.how[staged ? 0 : 1]] ?? '' }))
       const ready = g.files.filter(f => !' ?'.includes(f.how[0])), work = g.files.filter(f => f.how[1] !== ' ')
       return [el('b', { textContent: g.branch }), ...ready.length ? [el('h3', { textContent: `コミット予定（${ready.length}）` }), ...ready.map(f => row(f, true))] : [],
         ...work.length ? [el('h3', { textContent: `変更（${work.length}）` }), ...work.map(f => row(f, false))] : [], !g.files.length && el('p', { cls: 'dim', textContent: '変更はありません' }),
         el('h3', { textContent: '最近のコミット' }), ...g.commits.map(([h, s, t, refs]) => el('button', { cls: 'row', onclick: () => view(async () => [colored(await api(q(`&commit=${h}`)))], back(home, s)) }, el('span', { textContent: s }), el('small', { textContent: `${refs ? refs.split(', ')[0] + ' ' : ''}${when(+t)}` })))].filter(Boolean)
+    }
+    return view(async () => {
+      const trees = await api(url)
+      const norm = path => path.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
+      const current = norm(cwd ?? '')
+      const common = trees.filter(t => t.available && (current === norm(t.path) || current.startsWith(norm(t.path) + '/')))
+        .sort((a, b) => b.path.length - a.path.length)[0]
+      select.append(...trees.map(t => el('option', {
+        value: t.path, disabled: !t.available,
+        textContent: t.path.split(/[\\/]/).filter(Boolean).pop() + (t.branch ? ' · ' + t.branch : '') + (t.available ? '' : '（利用不可）'),
+      })))
+      const first = common ?? trees.find(t => t.available)
+      if (!first) return [picker, el('p', { cls: 'none', textContent: '利用できるWorktreeがありません' })]
+      select.value = first.path
+      try { return [picker, ...overview(await api(q('')))] }
+      catch (e) { return [picker, el('p', { cls: 'none', textContent: e.message })] }
     })
   }
-  function read(path, to) {
+  const fileUrl = path => '/file?path=' + encodeURIComponent(path)
+  function read(path, to, url = fileUrl) {
     const name = path.split(/[\\/]/).pop()
-    if (/\.(png|jpe?g|gif|webp)$/i.test(name)) return view(async () => [el('img', { src: `/api/file?path=${encodeURIComponent(path)}`, alt: name })], back(to, name))
+    if (/\.(png|jpe?g|gif|webp)$/i.test(name)) return view(async () => [el('img', { src: '/api' + url(path), alt: name })], back(to, name))
     return view(async () => {
-      const f = await api(`/file?path=${encodeURIComponent(path)}`)
+      const f = await api(url(path))
       return [copier(f.text), ...name.endsWith('.md') ? rich(f.text) : [el('pre', { cls: 'file', textContent: f.text })]]
     }, back(to, name))
   }
-  function files(path, to) {
+  function files(path, to, url = fileUrl) {
     return view(async () => {
-      const d = await api(`/file?path=${encodeURIComponent(path)}`), sep = /[\\/]$/.test(d.path) ? '' : '\\'
-      return [el('div', { cls: 'items' }, ...d.names.map(n => el('button', { cls: 'row', onclick: () => { const p = d.path + sep + n; n.endsWith('\\') ? files(p.slice(0, -1), () => files(path, to)) : read(p, () => files(path, to)) } }, el('span', { textContent: n }))))]
+      const d = await api(url(path)), sep = /[\\/]$/.test(path) ? '' : '\\'
+      const up = () => files(path, to, url)
+      return [el('div', { cls: 'items' }, ...d.names.map(n => el('button', { cls: 'row', onclick: () => { const p = path + sep + n; n.endsWith('\\') ? files(p.slice(0, -1), up, url) : read(p, up, url) } }, el('span', { textContent: n }))))]
     }, ...to ? [back(to, path.split(/[\\/]/).filter(Boolean).pop())] : [])
   }
   VIEWS.ファイル = () => base() ? files(base()) : none('Projectを選んでください')
