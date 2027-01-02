@@ -65,6 +65,12 @@
 
 `ui.cjs` と `shots.cjs` は、`NODE_PATH` に playwright-core を置いたフォルダを指定する。`page.goto` だけが時間切れになるときは、Windows のプロキシの自動検出で Edge が止まっていることがある（`--no-proxy-server` を付けて Edge を起動すると分かる）。
 
+## 打鍵と PC の混雑
+
+`bench/budget.py` は、検査の前後と打鍵計測中のシステム CPU 使用率、空きメモリを表示する。CPU 80% 以上か空き 1,500 MiB 未満なら混雑の印を付ける。印は観測値であり、既存の合否条件には使わない。
+
+CPU を使い切る条件で比較するときは、同じビルドで `python bench/budget.py --typing-load baseline`、`--typing-load priority`、`--typing-load weight` を実行する。`priority` は検査用のコアを Above Normal にし、`weight` は検査で起動する負荷プロセスだけを重み 3 の Job Object に入れる。各条件で打鍵 p95 と、同じ計測区間の負荷プロセスの CPU 秒数・経過時間を記録する。CPU の設定変更を採用するかは、打鍵だけでなく負荷側の処理時間への影響を測って決める。[Windows のプロセス優先度](https://learn.microsoft.com/en-us/windows/win32/procthread/scheduling-priorities) [Job Object の CPU 重み](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-jobobject_cpu_rate_control_information)
+
 ## README の図
 
 図は `tools/readme` が描き、`docs/readme` に SVG で置く。SVG は手で直さない。`README.md` を直したら、`README-text.md` も合わせて直す。
