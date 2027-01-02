@@ -532,7 +532,12 @@ impl Session {
             self.kind != Kind::Shell && i.state == State::Live && !i.ready && i.ask.is_none() && i.started.elapsed().as_secs() >= 10 && i.last_output.elapsed().as_secs() >= 4
         };
         if asks {
-            self.asks("起動時の質問が出ています。端末を開いて答えてください".into(), false, None);
+            let text = if self.asks_how_to_resume() {
+                "再開の方法を尋ねられています。端末を開いて選んでください"
+            } else {
+                "起動時の質問が出ています。端末を開いて答えてください"
+            };
+            self.asks(text.into(), false, None);
         }
     }
 
@@ -541,12 +546,20 @@ impl Session {
         std::mem::take(&mut self.inner.lock().unwrap().refused)
     }
 
-    /// Claude asks how to resume a long conversation. The user chooses, not we.
+    /// A cue to hold delivery only. The terminal stream also contains earlier screens.
     pub fn asks_how_to_resume(&self) -> bool {
+        if !matches!(self.kind, Kind::Claude | Kind::Codex) {
+            return false;
+        }
         let b = match self.ring.lock().unwrap().read(None, 64 << 10) {
             Read::Next(b, _) | Read::Reset(b, _) => b,
         };
-        osc::plain(&b).contains("Resumefullsession")
+        let text = osc::plain(&b);
+        match self.kind {
+            Kind::Claude => ["Resumethisconversation?", "Resumefullsession", "Resumefromsummary"].iter().any(|cue| text.contains(cue)),
+            Kind::Codex => text.contains("Usesessiondirectory(") && text.contains("Usecurrentdirectory("),
+            _ => false,
+        }
     }
 
     pub fn stopped(&self) -> bool {
@@ -955,6 +968,7 @@ impl Session {
 
     fn command(&self, native: Option<&str>, codex: Option<Address>) -> Res<CommandBuilder> {
         let h = &self.home;
+        let resume_cwd = codex.as_ref().is_some_and(|a| a.resume_cwd);
         let mut c = match self.kind {
             Kind::Shell => {
                 // PowerShell 7 where there is one, or else the one that comes with Windows.
@@ -1003,6 +1017,9 @@ impl Session {
         };
         if let Some(more) = h.options.lock().unwrap().args.get(&self.kind) {
             c.args(more);
+        }
+        if self.kind == Kind::Codex && native.is_some() && resume_cwd {
+            c.args(["-c", r#"tui.resume_cwd="current""#]);
         }
         c.cwd(&self.cwd);
         // It would otherwise ask whether to go on from a summary, and lose the rest.

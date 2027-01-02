@@ -425,7 +425,9 @@ async fn send(app: &Arc<App>, s: &Arc<Session>, q: &Queued) -> Result<bool, Stri
     if s.is_live() && !s.is_ready() {
         return Ok(false);
     }
-    if s.is_live() && s.kind == Kind::Claude && s.asks_how_to_resume() && s.turns() == 0 {
+    // Some CLI startup events arrive before a resume menu. Check the startup
+    // output even then, before sending any input.
+    if s.is_live() && s.info().doing == Doing::Unknown && s.asks_how_to_resume() {
         return Err("再開の方法を尋ねられています。端末で選んでから、もう一度送ってください".into());
     }
     if !settled() {
