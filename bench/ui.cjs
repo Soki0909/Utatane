@@ -1,7 +1,7 @@
 // Drives the page in Edge, wide and phone-sized. Shells only, and a made-up home
 // folder with made-up conversations, so it costs nothing and reads nothing private.
 //   NODE_PATH=<node_modules with playwright-core> node bench/ui.cjs <folder for pictures>
-const { chromium } = require('playwright-core'), { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path')
+const { chromium } = require('./playwright.cjs'), { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path')
 const out = process.argv[2] ?? os.tmpdir(), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'utatane-ui-')), exe = path.join(__dirname, '../target/release/utatane.exe')
 let bad = 0
 const check = (what, ok, more = '') => { console.log(ok ? 'PASS' : 'FAIL', what, more); if (!ok) bad++ }
