@@ -125,6 +125,7 @@ struct Inner {
     attended: Option<Instant>,
     /// How many turns have begun, to see that a message was taken.
     turns: u32,
+    turns_at_start: u32,
     /// Messages it said it took, at rest or at work.
     prompts: u32,
     /// Its last turn ended in an error or at a limit, so a menu may be open.
@@ -415,6 +416,7 @@ impl Session {
                 asking: None,
                 attended: None,
                 turns: 0,
+                turns_at_start: 0,
                 prompts: 0,
                 broke_off: false,
                 answered: v.answered,
@@ -552,7 +554,8 @@ impl Session {
 
     /// A cue to hold delivery only. The terminal stream also contains earlier screens.
     pub fn asks_how_to_resume(&self) -> bool {
-        if !matches!(self.kind, Kind::Claude | Kind::Codex) {
+        let i = self.inner.lock().unwrap();
+        if !matches!(self.kind, Kind::Claude | Kind::Codex) || i.turns != i.turns_at_start {
             return false;
         }
         let b = match self.ring.lock().unwrap().read(None, 64 << 10) {
@@ -1121,6 +1124,7 @@ impl Session {
         i.state = State::Live;
         i.started = Instant::now();
         i.untouched = i.spoken;
+        i.turns_at_start = i.turns;
         // A thread that is being reopened announces nothing.
         i.ready = self.kind == Kind::Codex && i.native.is_some();
         i.refused = false;
