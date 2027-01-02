@@ -117,8 +117,12 @@ def screen():
         log("trust", cwd=cwd, said=said)
         if "1" not in said:
             sys.exit(1)
-    id = str(uuid.uuid4())
-    tell("thread/started", thread={"id": id, "threadSource": "user", "cwd": cwd})
+    if ARGS[0] == "resume":
+        id = ARGS[1]
+        log("resumed", id=id, cwd=cwd, args=ARGS)
+    else:
+        id = str(uuid.uuid4())
+        tell("thread/started", thread={"id": id, "threadSource": "user", "cwd": cwd})
     print("ready", flush=True)
     while True:
         text = input()

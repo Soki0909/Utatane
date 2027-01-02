@@ -17,6 +17,7 @@ const LINGER: Duration = Duration::from_secs(60);
 struct Up {
     port: u16,
     token: String,
+    resume_cwd: bool,
 }
 
 #[derive(Default)]
@@ -39,6 +40,7 @@ pub struct Hub {
 pub struct Address {
     pub url: String,
     pub token: String,
+    pub resume_cwd: bool,
 }
 
 /// Takes a thread out of Codex's own archive, as going on with it requires.
@@ -197,13 +199,24 @@ pub async fn ensure(app: &Arc<App>) -> Res<Address> {
     let mut up = app.codex.up.lock().await;
     if up.is_none() {
         let port = std::net::TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).map_err(|e| e.to_string())?.port();
-        let u = Up { port, token: hex(&random::<24>()) };
+        let program = program();
+        let resume_cwd = run(&program, "--version", 3).await.is_ok_and(|v| supports_resume_cwd(&v));
+        let u = Up { port, token: hex(&random::<24>()), resume_cwd };
         let ready = serve(app, &u).await?;
         tokio::spawn(keep(app.clone(), ready));
         *up = Some(u);
     }
     let u = up.as_ref().unwrap();
-    Ok(Address { url: format!("ws://127.0.0.1:{}", u.port), token: u.token.clone() })
+    Ok(Address { url: format!("ws://127.0.0.1:{}", u.port), token: u.token.clone(), resume_cwd: u.resume_cwd })
+}
+
+// 0.180.0 is the first version verified here. Keep older or unknown builds on
+// their existing startup arguments.
+fn supports_resume_cwd(version: &str) -> bool {
+    let Some(version) = version.strip_prefix("codex-cli ") else { return false };
+    let mut parts = version.split('.');
+    let parsed = (|| Some((parts.next()?.parse::<u32>().ok()?, parts.next()?.parse::<u32>().ok()?, parts.next()?.parse::<u32>().ok()?)))();
+    parts.next().is_none() && parsed.is_some_and(|v| v >= (0, 180, 0))
 }
 
 type Socket = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
@@ -540,6 +553,15 @@ async fn run(program: &Path, arg: &str, secs: u64) -> Res<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_supported_releases_get_resume_cwd() {
+        assert!(supports_resume_cwd("codex-cli 0.180.0"));
+        assert!(supports_resume_cwd("codex-cli 1.0.0"));
+        assert!(!supports_resume_cwd("codex-cli 0.179.0"));
+        assert!(!supports_resume_cwd("codex-cli 0.180.0-alpha.1"));
+        assert!(!supports_resume_cwd("unknown"));
+    }
 
     #[test]
     fn what_an_update_left_behind_is_not_started() {

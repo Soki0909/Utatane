@@ -162,6 +162,22 @@ async def main():
             told = [s for s in server if s.startswith("projects=")]
             check("only that folder is trusted: no home, drive, refused or merely opened one", told == [f'projects={{{json.dumps(str(tmp / "a").lower())}={{trust_level="trusted"}}}}'], told)
             check("and its screen does not offer updates", any("check_for_update_on_startup=false" in x["args"] for x in log("start")))
+            async def idle():
+                return (await info(a))["doing"] == "idle"
+
+            native = (await info(a))["conversation"]
+            assert await until(idle, 20)
+            async with h.post(f"/api/s/{a}/sleep", json={}) as r:
+                assert r.status == 204, await r.text()
+            await do(do="queue", id=a, text="AFTER SLEEP")
+            check("the resumed conversation receives the message", await until(lambda: prompts("AFTER SLEEP"), 30))
+            resumed = log("resumed")
+            check("resume preserves the conversation and sets its current directory", len(resumed) == 1
+                  and resumed[0]["id"] == native and resumed[0]["cwd"] == str(tmp / "a")
+                  and 'tui.resume_cwd="current"' in resumed[0]["args"], resumed)
+            assert await until(idle, 20)
+            check("one delivery after resume", prompts("AFTER SLEEP") == 1)
+
             b, n = await start(tmp / "b"), await start(tmp / "n")
             check("a folder not added still asks", await until(lambda: asked(b), 30))
             check("so does one the user told Codex not to trust", await until(lambda: asked(n), 30))
