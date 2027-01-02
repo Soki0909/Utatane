@@ -1,4 +1,4 @@
-"""Draws every figure of the README into docs/readme, and their alt texts and links into github-readme-svg.config.json.
+"""Draws every figure of the README into docs/readme, and their alt texts and links into draw-readme.config.json.
 
     python tools/readme/figures.py [name ...]        see docs/DEVELOPMENT.md"""
 import sys
@@ -444,4 +444,4 @@ if __name__ == '__main__':
     for k, v in ALT.items():
         if len(FIGS[k][1]) == 1: v['native'] = True
     cfg = dict(assets='docs/readme', hide='docs/readme/hide.svg', textLinks=True, figures=ALT)
-    open(os.path.join(ROOT, 'github-readme-svg.config.json'), 'w', encoding='utf-8', newline='\n').write(json.dumps(cfg, ensure_ascii=False, indent=2) + '\n')
+    open(os.path.join(ROOT, 'draw-readme.config.json'), 'w', encoding='utf-8', newline='\n').write(json.dumps(cfg, ensure_ascii=False, indent=2) + '\n')
