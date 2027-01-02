@@ -12,12 +12,8 @@ from pathlib import Path
 
 import aiohttp
 import psutil
-from agents import BASE, PORT, ROOT, Pane, ready
-import core
+from agents import BASE, PORT, ROOT, Pane, check_recall, ready, result_code
 from core import check, mem
-
-ASK = "Which word did I ask you to remember? Reply with only that word reversed."
-
 
 def launch(data, *more):
     p = subprocess.Popen([ROOT / "target/release/utatane.exe", "--tray", "0", "--port", str(PORT), "--data", data, *more], stdout=subprocess.PIPE, text=True)
@@ -33,13 +29,6 @@ def servers(core):
         except psutil.NoSuchProcess:
             pass
     return found
-
-
-async def recall(p):
-    await p.turn(ASK)
-    await asyncio.sleep(2)
-    ok = "TOCIRPA" in p.screen()
-    return ok, "" if ok else p.screen()
 
 
 async def main():
@@ -67,7 +56,7 @@ async def main():
             servers(core)[0].kill()
             await asyncio.sleep(12)
             check("a dead codex server comes back", len(servers(core)) == 1)
-            check("and its screen remembers", *await recall(panes[1]))
+            await check_recall(panes[1], "and its screen remembers")
 
             kids = core.children(recursive=True)
             proc.kill()
@@ -87,7 +76,7 @@ async def main():
                 s, t = await p.act("wake")
                 await p.attach()
                 await ready(p)
-                check(f"{p.name} remembers after the restart", *await recall(p))
+                await check_recall(p, f"{p.name} remembers after the restart", s == 204, t)
             silent.text = b""
             await silent.act("wake")
             await silent.attach()
@@ -128,4 +117,4 @@ async def main():
 
 
 asyncio.run(main())
-sys.exit(0 if core.OK else 1)
+sys.exit(result_code())
