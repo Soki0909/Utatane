@@ -4,7 +4,9 @@ Needs aiohttp and psutil.
 
     python bench/budget.py
 """
+import argparse
 import asyncio
+import ctypes
 import json
 import os
 import re
@@ -14,6 +16,8 @@ import subprocess
 import sys
 import tempfile
 import time
+from contextlib import contextmanager
+from ctypes import wintypes
 from pathlib import Path
 
 import aiohttp
@@ -34,6 +38,81 @@ def note(name, value, limit, unit):
         limit = float("inf")
     got.append((name, value, limit, unit))
     print(f"{'ok  ' if value <= limit else 'OVER'}  {name}: {value:.3g} {unit} (limit {limit})")
+
+
+def pressure(label, cpu):
+    free = psutil.virtual_memory().available // MB
+    busy = cpu >= 80 or free < 1500
+    print(f"host {label}: CPU {cpu:.0f}%, available {free} MiB" + (" (under load)" if busy else ""))
+
+
+async def sample_host(label):
+    psutil.cpu_percent()
+    await asyncio.sleep(0.25)
+    pressure(label, psutil.cpu_percent())
+
+
+@contextmanager
+def typing_load(mode, core):
+    """Optional local experiment. Only its own core and synthetic workers are affected."""
+    workers = []
+    if mode is None:
+        yield workers
+        return
+
+    job = None
+    priority = core.nice()
+    try:
+        if mode == "priority":
+            core.nice(psutil.ABOVE_NORMAL_PRIORITY_CLASS)
+        if mode == "weight":
+            kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel.CreateJobObjectW.argtypes = (ctypes.c_void_p, wintypes.LPCWSTR)
+            kernel.CreateJobObjectW.restype = wintypes.HANDLE
+            kernel.SetInformationJobObject.argtypes = (wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD)
+            kernel.SetInformationJobObject.restype = wintypes.BOOL
+            kernel.AssignProcessToJobObject.argtypes = (wintypes.HANDLE, wintypes.HANDLE)
+            kernel.AssignProcessToJobObject.restype = wintypes.BOOL
+            kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
+            kernel.CloseHandle.restype = wintypes.BOOL
+            job = kernel.CreateJobObjectW(None, None)
+            if not job:
+                raise ctypes.WinError(ctypes.get_last_error())
+
+            # JOBOBJECT_CPU_RATE_CONTROL_INFORMATION: enable weight-based
+            # scheduling, and use weight 3 on the documented 1–9 scale.
+            flags, weight, info_class = 1 | 2, 3, 15
+            rates = (wintypes.DWORD * 2)(flags, weight)
+            if not kernel.SetInformationJobObject(job, info_class, rates, ctypes.sizeof(rates)):
+                raise ctypes.WinError(ctypes.get_last_error())
+
+        # The workers stop on their own even if the parent is interrupted.
+        load = "import time\nend = time.monotonic() + 60\nwhile time.monotonic() < end: sum(range(10000))"
+        for _ in range(psutil.cpu_count() or 1):
+            p = subprocess.Popen([sys.executable, "-c", load],
+                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                 creationflags=subprocess.CREATE_NO_WINDOW)
+            workers.append(p)
+            # Windows Popen keeps the process creation handle for its lifetime.
+            if job and not kernel.AssignProcessToJobObject(job, int(p._handle)):
+                raise ctypes.WinError(ctypes.get_last_error())
+        yield workers
+    finally:
+        for p in workers:
+            p.kill()
+        for p in workers:
+            p.wait()
+        if job:
+            kernel.CloseHandle(job)
+        if mode == "priority" and core.is_running():
+            core.nice(priority)
+
+
+def worker_time(workers):
+    if any(p.poll() is not None for p in workers):
+        raise RuntimeError("a synthetic CPU worker stopped before the typing sample ended")
+    times = [psutil.Process(p.pid).cpu_times() for p in workers]
+    return sum(t.user + t.system for t in times)
 
 
 def records(home, files, each):
@@ -84,6 +163,11 @@ async def page(h):
 
 
 async def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--typing-load", choices=("baseline", "priority", "weight"),
+                        help="compare process priority and synthetic Job Object weight under local CPU load")
+    args = parser.parse_args()
+    await sample_host("before budget")
     tmp = Path(tempfile.mkdtemp())
     records(tmp / "home", 100, 3 * MB)
     exe = ROOT / "target/release/utatane.exe"
@@ -117,13 +201,23 @@ async def main():
 
             ears = asyncio.create_task(listen())
             await asyncio.sleep(1)
-            for i in range(200):
-                await asyncio.sleep(0.04)
-                came.clear()
-                t = time.perf_counter()
-                await ws.send_bytes(b"a" if i % 2 == 0 else b"\x7f")
-                await asyncio.wait_for(came.wait(), 5)
-                times.append((time.perf_counter() - t) * 1000)
+            with typing_load(args.typing_load, core) as workers:
+                if workers:
+                    await asyncio.sleep(1)
+                before = worker_time(workers)
+                psutil.cpu_percent()
+                start = time.perf_counter()
+                for i in range(200):
+                    await asyncio.sleep(0.04)
+                    came.clear()
+                    t = time.perf_counter()
+                    await ws.send_bytes(b"a" if i % 2 == 0 else b"\x7f")
+                    await asyncio.wait_for(came.wait(), 5)
+                    times.append((time.perf_counter() - t) * 1000)
+                pressure("during typing", psutil.cpu_percent())
+                if workers:
+                    print(f"typing load {args.typing_load}: {len(workers)} workers, "
+                          f"{worker_time(workers) - before:.2f} CPU s over {time.perf_counter() - start:.2f} wall s")
             assert not ears.done()
             note("a key and back, p95", statistics.quantiles(times, n=20)[-1], 6, "ms")
             print("p50", round(statistics.median(times), 1), "ms")
@@ -177,6 +271,7 @@ async def main():
         p.wait()
         # 300 MB, which would stay after every run.
         shutil.rmtree(tmp, ignore_errors=True)
+        await sample_host("after budget")
     print("| " + " | ".join([time.strftime("%Y-%m-%d")] + [f"{v:.3g}" for _, v, _, _ in got]) + " |")
     sys.exit(any(v > limit for _, v, limit, _ in got))
 
