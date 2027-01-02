@@ -43,7 +43,7 @@ const env = { ...process.env, USERPROFILE: home }, PATH = Object.keys(env).find(
 env[PATH] = bin + ';' + env[PATH]
 for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || key.toUpperCase().startsWith("UTATANE_")) delete env[key]
 ;(async () => {
-  const core = spawn(exe, ['--tray', '0', '--port', '18814', '--data', path.join(tmp, 'data')], { env })
+  const core = spawn(exe, ['--tray', '0', '--port', '18814', '--low-mb', '0', '--data', path.join(tmp, 'data')], { env })
   core.stderr.on('data', b => console.log('core:', String(b).trim()))
   const link = await new Promise(r => core.stdout.once('data', b => r(String(b).trim())))
   let browser

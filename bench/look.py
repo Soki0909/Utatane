@@ -16,7 +16,7 @@ from core import check
 
 
 async def main():
-    p = subprocess.Popen([ROOT / "target/release/utatane.exe", "--tray", "0", "--port", str(PORT), "--data", tempfile.mkdtemp()], stdout=subprocess.PIPE, text=True)
+    p = subprocess.Popen([ROOT / "target/release/utatane.exe", "--tray", "0", "--port", str(PORT), "--low-mb", "0", "--data", tempfile.mkdtemp()], stdout=subprocess.PIPE, text=True)
     try:
         link = p.stdout.readline().strip()
         async with aiohttp.ClientSession(BASE, cookie_jar=aiohttp.CookieJar(unsafe=True), headers={"Origin": BASE}) as h:
