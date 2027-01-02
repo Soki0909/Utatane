@@ -30,7 +30,7 @@ ANY = {"core", "budget"}
 # The first that fits counts. Narrow only what others hardly use: session, store, web,
 # queue, quota, tools and the like are left out on purpose, and so bring them all.
 PLACES = [
-    (r"(docs|licenses|tools)/.*|[^/]+\.md|LICENSE|github-readme-svg\.config\.json|\.gitignore", set()),
+    (r"(docs|licenses|tools)/.*|[^/]+\.md|LICENSE|draw-readme\.config\.json|\.gitignore", set()),
     (r"\.github/(pull_request_template\.md|ISSUE_TEMPLATE/.*|workflows/release\.yml)", set()),
     # These need the real agents or a person, so they run on the PC.
     (r"bench/(across|agents|agy|asks|choose|lifecycle|look|now_live|past|places|push|resume|trust|window|work)\.py|bench/shots\.cjs", set()),
