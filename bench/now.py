@@ -219,7 +219,7 @@ async def main():
 
             print("Codex")
             await do(do="add_project", root=str(work))
-            await h.post("/api/options", json={"consent": True, "status_line": True, "args": {}})
+            (fake / "trusted-folders.json").write_text(json.dumps([str(work)]), encoding="utf-8")
             x = await start("codex")
 
             async def said():

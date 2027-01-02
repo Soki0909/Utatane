@@ -1,12 +1,11 @@
 """Stands in for Codex in startup.py and now.py: the server, a screen, `--version` and `update`.
-It asks whether to trust the folder unless its server was told to, and logs all it sees.
+It asks whether to trust the folder unless the test seeds the stand-in's own trust.
 """
 import asyncio
 import json
 import os
 import sys
 import time
-import tomllib
 import urllib.parse
 import urllib.request
 import uuid
@@ -19,14 +18,6 @@ ARGS = sys.argv[1:]
 def log(what, **more):
     with open(HERE / "log.jsonl", "a", encoding="utf-8") as f:
         f.write(json.dumps({"what": what, **more}) + "\n")
-
-
-def settings():
-    given = {}
-    for k, v in zip(ARGS, ARGS[1:]):
-        if k == "-c" and v.startswith("projects="):
-            given = tomllib.loads(v)["projects"]
-    return given
 
 
 async def server(port):
@@ -85,7 +76,8 @@ async def server(port):
         return web.Response()
 
     async def trust(r):
-        return web.json_response(settings().get(r.query["cwd"].lower(), {}).get("trust_level") == "trusted")
+        f = HERE / "trusted-folders.json"
+        return web.json_response(f.exists() and r.query["cwd"] in json.loads(f.read_text(encoding="utf-8")))
 
     app = web.Application()
     async def said(r):

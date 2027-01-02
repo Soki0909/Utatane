@@ -31,8 +31,6 @@ pub struct Hub {
     out: Mutex<Option<tokio::sync::mpsc::UnboundedSender<Value>>>,
     /// Who waits for the answer to which question of ours.
     asked: Mutex<HashMap<u64, tokio::sync::oneshot::Sender<Value>>>,
-    /// The folders the running server was told to trust.
-    trusted: Mutex<Vec<String>>,
 }
 
 /// What a screen needs to join.
@@ -115,87 +113,7 @@ fn same_folder(a: &str, b: &Path) -> bool {
     n(a) == n(&b.to_string_lossy())
 }
 
-/// Folders to start in without the question whether to trust them, the way Codex
-/// writes them, if the user agreed to it.
-fn trusted(app: &App) -> Vec<String> {
-    if !app.home.options.lock().unwrap().consent {
-        return vec![];
-    }
-    let mut v: Vec<_> = trustable(app).iter().map(|f| key(f)).collect();
-    v.sort();
-    v.dedup();
-    v
-}
-
-/// The folders that agreeing is about: those the user added. They are shown before the
-/// user agrees, for an older list does not say which were added.
-///
-/// Codex applies each to the folder itself or, if it is the top of a repository, to that
-/// repository. A drive or a home could then stand for everything below, so these stay
-/// questions, and so does what the user told Codex not to trust.
-pub fn trustable(app: &App) -> Vec<String> {
-    let home = std::env::var_os("USERPROFILE").map(PathBuf::from).unwrap_or_default();
-    let config = std::env::var_os("CODEX_HOME").map_or_else(|| home.join(".codex"), PathBuf::from).join("config.toml");
-    let refused = match std::fs::read_to_string(config) {
-        Ok(t) => refused(&t),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => vec![],
-        // It may hold a no that we cannot see.
-        Err(_) => return vec![],
-    };
-    let all = app.projects.lock().unwrap();
-    let home = key(&home.to_string_lossy());
-    all.iter().filter(|p| p.added).map(|p| p.root.to_string_lossy().into_owned()).filter(|f| may_trust(&key(f), &home, &refused)).collect()
-}
-
-/// Codex compares them in lower case on Windows.
-fn key(folder: &str) -> String {
-    let k = folder.trim_start_matches(r"\\?\").replace('/', "\\").to_ascii_lowercase();
-    k.trim_end_matches('\\').to_string()
-}
-
-fn may_trust(folder: &str, home: &str, refused: &[String]) -> bool {
-    let within = |inner: &str, outer: &str| inner.strip_prefix(outer).is_some_and(|r| r.is_empty() || r.starts_with('\\'));
-    // A drive has lost its backslash here, and a share is \\server\name.
-    let deep = folder.trim_start_matches('\\').matches('\\').count() > usize::from(folder.starts_with('\\'));
-    deep && !within(home, folder) && !refused.iter().any(|r| within(folder, r))
-}
-
-/// What Codex's settings mark as `untrusted`. Only the names of folders are kept.
-fn refused(config: &str) -> Vec<String> {
-    let mut last: Option<String> = None;
-    let mut all = vec![];
-    for l in config.lines().map(str::trim).filter(|l| !l.starts_with('#')) {
-        if l.starts_with('[') {
-            last = None;
-        }
-        // `[projects."C:\\x"]`, `projects.'C:\x'.trust_level = …`, or one line for all.
-        for part in l.split_inclusive(['}', ',']) {
-            if let Some((q, at)) = part.find(['"', '\'']).map(|i| (part.as_bytes()[i] as char, i)) {
-                let name = part[at + 1..].split(q).next().unwrap_or("");
-                if name.contains(['\\', '/']) {
-                    last = Some(key(&if q == '"' { name.replace("\\\\", "\\") } else { name.into() }));
-                }
-            }
-            if part.contains("trust_level") && part.contains("untrusted") {
-                all.extend(last.clone());
-            }
-        }
-    }
-    all
-}
-
 pub async fn ensure(app: &Arc<App>) -> Res<Address> {
-    // A server learns whom to trust only when it starts. One that nobody uses makes way.
-    for _ in 0..50 {
-        if app.codex.up.lock().await.is_none() || needed(app) || *app.codex.trusted.lock().unwrap() == trusted(app) {
-            break;
-        }
-        if let Some(j) = app.codex.job.lock().unwrap().upgrade() {
-            j.kill();
-        }
-        // `keep` sees it end.
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
     let mut up = app.codex.up.lock().await;
     if up.is_none() {
         let port = std::net::TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).map_err(|e| e.to_string())?.port();
@@ -228,13 +146,6 @@ async fn serve(app: &Arc<App>, u: &Up) -> Res<(Arc<Job>, Socket)> {
     for n in app.door.names() {
         c.arg("-c").arg(format!("mcp_servers.{n}={{url=\"http://127.0.0.1:{}/mcp/{n}\",bearer_token_env_var=\"UTATANE_MCP_TOKEN\"}}", app.port));
     }
-    let folders = trusted(app);
-    if !folders.is_empty() {
-        // For this process only. The user's own settings stay as they are.
-        let all: Vec<_> = folders.iter().map(|f| format!("{}={{trust_level=\"trusted\"}}", json!(f))).collect();
-        c.arg("-c").arg(format!("projects={{{}}}", all.join(",")));
-    }
-    *app.codex.trusted.lock().unwrap() = folders;
     let port = app.port;
     // Our own tools ask the user themselves where that is due.
     c.arg("-c").arg(format!("mcp_servers.utatane={{url=\"http://127.0.0.1:{port}/mcp/utatane\",bearer_token_env_var=\"UTATANE_MCP_TOKEN\",default_tools_approval_mode=\"approve\"}}"));
@@ -576,29 +487,5 @@ mod tests {
         std::fs::remove_dir_all(&d).unwrap();
         assert_eq!(found, Some(d.join("codex").join("vendor/bin").join("codex.exe")));
         assert_eq!(old_only, None);
-    }
-
-    #[test]
-    fn only_a_folder_of_its_own_is_trusted() {
-        let ok = |f: &str| may_trust(&key(f), r"c:\users\me", &[r"c:\work\no".to_string()]);
-        assert!(ok(r"C:\Users\me\app") && ok(r"C:\work\nothing\") && ok("D:/code/x") && ok(r"\\server\share\x"));
-        assert!(!ok(r"C:\") && !ok(r"C:\Users") && !ok(r"C:\Users\Me") && !ok(r"D:\") && !ok(r"\\server\share"));
-        assert!(!ok(r"C:\work\no") && !ok(r"C:\work\NO\deep"));
-    }
-
-    #[test]
-    fn a_no_to_codex_is_found_however_it_is_written() {
-        let t = r#"
-model = "x"
-[projects."C:\\a"]
-trust_level = "trusted"
-[projects.'C:\b']
-trust_level = "untrusted" # mine
-[other]
-trust_level = "untrusted"
-"#;
-        assert_eq!(refused(t), [r"c:\b"]);
-        assert_eq!(refused(r#"projects."C:\\C".trust_level = "untrusted""#), [r"c:\c"]);
-        assert_eq!(refused(r#"projects = { "C:\\d" = { trust_level = "trusted" }, 'C:\e' = { trust_level = "untrusted" } }"#), [r"c:\e"]);
     }
 }

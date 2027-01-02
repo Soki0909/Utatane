@@ -311,6 +311,49 @@ async def main():
         async with c.h.post(f"/api/s/{far}/close", json={}) as r:
             assert r.status == 204
         check("a closed session leaves none behind", await until(lambda: all(t != "LEFT" for t, _ in undone())))
+    print("startup questions")
+    async with Core("--low-mb", "0", "--idle-s", "0") as c:
+        boss = await c.start()
+        await until(lambda: any(x["session"] == str(boss) for x in log("start")))
+        question = other / ".fake-startup-question"
+        question.write_text("Do you trust the contents of this directory?", encoding="utf-8")
+        failed, reply = await ask("STARTUP TASK", project="other")
+        assert not failed and "Started as session" in reply, reply
+        dest = int(re.search(r"Started as session (\d+)", reply)[1])
+
+        def ask_state():
+            return next(s for s in now["sessions"] if s["id"] == dest)
+
+        def notices():
+            return [x for x in log("turn", f"セッション #{dest} の起動時の質問") if x["session"] == str(boss)]
+
+        def intact():
+            return not log("startup input") and any(q["session"] == dest and not q["sending"] and not q["failed"] for q in now["queue"])
+
+        check("an agent's task waits at startup and its sender is told",
+              await until(lambda: ask_state()["doing"] == "waiting" and not ask_state()["ask"]["plain"])
+              and await until(lambda: len(notices()) == 1) and intact())
+        await asyncio.sleep(3)
+        check("no input and no second notice while waiting", len(notices()) == 1 and intact())
+        question.unlink()
+        check("once the startup question clears the task goes once",
+              await until(lambda: len(ran("STARTUP TASK")) == 1 and ask_state()["doing"] == "idle"))
+
+        for title, task in (("Folder trust wording changed", "CHANGED AFTER SLEEP"),
+                            ("Unknown selection prompt", "UNKNOWN AFTER SLEEP")):
+            async with c.h.post(f"/api/s/{dest}/sleep", json={}) as r:
+                assert r.status == 204, await r.text()
+            question.write_text(title, encoding="utf-8")
+            assert not (await call("send_message", id=dest, text=task))[0]
+            count = len(notices()) + 1
+            check(f"{task}: the waking agent waits and its sender is told",
+                  await until(lambda: ask_state()["doing"] == "waiting")
+                  and await until(lambda: len(notices()) == count) and intact())
+            await asyncio.sleep(3)
+            check(f"{task}: no input and no second notice", len(notices()) == count and intact())
+            question.unlink()
+            check(f"{task}: exactly one delivery once ready",
+                  await until(lambda: len(log("turn", task)) == 1 and ask_state()["doing"] == "idle"))
     shutil.rmtree(tmp, ignore_errors=True)
 
 
