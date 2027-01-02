@@ -63,7 +63,21 @@
     python bench/past.py <フォルダ>               # Utatane の外で始めた会話の一覧と再開
     python bench/look.py <フォルダ>               # 早めの再休眠と、作業中の数え方
 
-`ui.cjs` と `shots.cjs` は、`NODE_PATH` に playwright-core を置いたフォルダを指定する。`page.goto` だけが時間切れになるときは、Windows のプロキシの自動検出で Edge が止まっていることがある（`--no-proxy-server` を付けて Edge を起動すると分かる）。
+### 画面の検査
+
+Node.js と Microsoft Edge が必要。PowerShell で、CI と同じ版の playwright-core をリポジトリの外に入れる。設定した PowerShell からなら、別の Worktree でも同じインストール先を使える。
+
+```powershell
+$utataneUiDeps = Join-Path $env:LOCALAPPDATA 'utatane-bench'
+npm install --prefix $utataneUiDeps --no-save --no-package-lock --ignore-scripts playwright-core@1.66.1
+$env:NODE_PATH = Join-Path $utataneUiDeps 'node_modules'
+cargo build --release
+node bench/ui.cjs pictures
+```
+
+README の画像を撮り直すときは、同じ設定で `node bench/shots.cjs` を実行する。次に PowerShell を開いたときは `$utataneUiDeps` と `NODE_PATH` を設定し直せばよい。
+
+`page.goto` だけが時間切れになるときは、Windows のプロキシの自動検出で Edge が止まっていることがある（`--no-proxy-server` を付けて Edge を起動すると分かる）。
 
 ## README の図
 

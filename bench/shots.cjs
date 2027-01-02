@@ -4,7 +4,7 @@
 // is left of each limit.
 //   NODE_PATH=<node_modules with playwright-core> node bench/shots.cjs [folder for pictures]
 // UTATANE_EXE names another build.
-const { chromium } = require('playwright-core'), { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path')
+const { chromium } = require('./playwright.cjs'), { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path')
 const out = process.argv[2] ?? path.join(__dirname, '../docs/images'), exe = process.env.UTATANE_EXE ?? path.join(__dirname, '../target/release/utatane.exe')
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'utatane-shots-')), home = path.join(tmp, 'home')
 fs.mkdirSync(out, { recursive: true })
