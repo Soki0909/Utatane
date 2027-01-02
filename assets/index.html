@@ -36,6 +36,8 @@ input,textarea{width:100%;padding:8px 10px;border:1px solid var(--line);border-r
 @media(hover:hover){.was:hover .ib,.was:focus-within .ib{display:grid}.was:hover small,.was:focus-within small{display:none}}
 .row span,.cut{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row small,.dim{color:var(--dim);font-size:12px}
+.session-caption{display:flex;flex:1;min-width:0;align-items:baseline;gap:6px}.session-caption>.cut{flex:0 1 auto}
+small.session-number{flex:none;white-space:nowrap;color:var(--dim);font-size:11px;font-weight:400;font-variant-numeric:tabular-nums}
 [aria-current=true]{background:#7db4ff26}
 .dot{width:9px;height:9px;border-radius:50%;flex:none;border:2px solid var(--dim)}
 .idle{background:var(--green);border-color:var(--green)}.working{border-color:var(--blue);background:conic-gradient(var(--blue) 60%,transparent 0)}
@@ -44,7 +46,7 @@ input,textarea{width:100%;padding:8px 10px;border:1px solid var(--line);border-r
 /* As wide as the icons, on the middle line of the dots, and fainter than what wants attention. */
 .asleep{width:16px;height:16px;margin:0 -4px 0 -3px;border:0;border-radius:0;color:var(--dim);opacity:.7}.asleep .icon{width:16px;height:16px}
 #main{flex:1;min-width:0;display:flex;flex-direction:column}
-#bar .cut{padding:0 4px}/* Either mark takes the same room, so that the title stays put. */
+#bar>.cut{padding:0 4px}/* Either mark takes the same room, so that the title stays put. */
 #bar>.dot{margin:0 2px 0 6px}#bar>.asleep{margin:0 0 0 1px}.pane>header>.dot{margin-right:2px}.pane>header>.asleep{margin:0 0 0 -5px}#bar button:disabled{opacity:.3}
 .ib[hidden]{display:none}#menu{display:none;position:relative}#menu.ask:after{content:"";position:absolute;top:9px;right:8px;width:9px;height:9px;border-radius:50%;background:var(--amber)}
 #ask{display:none;margin:0 8px 8px;padding:10px 12px;border:1px solid var(--amber);border-radius:8px;background:#f0b45a14}
@@ -92,7 +94,7 @@ h3{margin:20px 0 8px;font-size:14px}h3:first-child{margin-top:4px}
 .meter{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:6px 0}.meter small{grid-column:1/-1}.meter i{grid-column:1/-1;height:6px;border-radius:3px;background:#ffffff1f;overflow:hidden}.meter b{display:block;height:100%;background:var(--blue)}.meter .low{background:#f0a04b}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td{padding:6px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}td+td{text-align:right;white-space:nowrap;padding-left:12px}
 .later{display:grid;gap:8px;padding:0 0 12px}.later textarea,.later input,.later select{width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:inherit;font:inherit;font-size:16px}
-.job{display:grid;grid-template-columns:1fr auto;gap:4px 8px;padding:8px 0;border-bottom:1px solid var(--line)}.job span{display:flex}.job p{margin:0;overflow-wrap:anywhere;white-space:pre-wrap;max-height:6em;overflow:auto}.bad{color:#ff9a8a}
+.job{display:grid;grid-template-columns:1fr auto;gap:4px 8px;padding:8px 0;border-bottom:1px solid var(--line)}.job>span{display:flex}.job-label{display:flex;flex-wrap:wrap;min-width:0;gap:2px 6px}.job-label>.session-caption{flex:0 1 auto;max-width:100%}.job-label>span:not(.session-caption){overflow-wrap:anywhere}.job p{margin:0;overflow-wrap:anywhere;white-space:pre-wrap;max-height:6em;overflow:auto}.bad{color:#ff9a8a}
 details{color:var(--dim)}details div{overflow-wrap:anywhere;padding:2px 0 2px 14px}summary{cursor:pointer;padding:4px 0}
 .phone #panel{position:fixed;inset:0;width:auto;z-index:3;border:0;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 @media(prefers-reduced-motion:reduce){#side{transition:none!important}}
