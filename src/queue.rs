@@ -40,6 +40,9 @@ pub struct Queued {
     /// That session's id, for it may take back its own. 0 is Utatane itself.
     #[serde(default)]
     pub from: Option<u32>,
+    /// An Utatane notice about a startup question was queued for the sender.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    startup_reported: bool,
     /// Why it was given up. It stays until the user decides.
     #[serde(default)]
     pub failed: Option<String>,
@@ -49,6 +52,10 @@ pub struct Queued {
 }
 
 impl Queued {
+    fn message(n: u32, session: u32, text: &str, at: Option<u64>, now: bool, by: Option<(u32, String)>) -> Self {
+        Self { n, session, text: text.into(), at, ci: None, repeat: None, repeat_of: None, ci_checked: 0, ci_errors: 0, ci_seen: 0, now: now && at.is_none(), from: by.as_ref().map(|b| b.0), by: by.map(|b| b.1), startup_reported: false, failed: None, sending: false }
+    }
+
     /// May go to an agent at work. Claude holds commands until the end of a turn.
     pub fn may_cut_in(&self) -> bool {
         self.now && !self.text.starts_with(['/', '!'])
@@ -92,7 +99,7 @@ pub fn add_with(app: &App, session: u32, text: &str, at: Option<u64>, now: bool,
         return Err("待っている文が多すぎます".into());
     }
     forget_refusal(&q, &s);
-    let mut message = Queued { n, session, text: text.into(), at, ci: None, repeat: None, repeat_of: None, ci_checked: 0, ci_errors: 0, ci_seen: 0, now: now && at.is_none(), from: by.as_ref().map(|b| b.0), by: by.map(|b| b.1), failed: None, sending: false };
+    let mut message = Queued::message(n, session, text, at, now, by);
     configure(&mut message);
     q.push(message);
     drop(q);
@@ -325,6 +332,7 @@ pub async fn work(app: Arc<App>) {
             tokio::spawn(async move { store::announce(&app, session, "繰り返しの予約", reason).await; });
         }
         let mut first: Vec<Queued> = vec![];
+        let mut blocked = vec![];
         let (mut check_due, mut expired) = (false, false);
         for q in app.queue.lock().unwrap().iter_mut().filter(|q| q.failed.is_none()) {
             expired |= crate::ci::expire(q, now);
@@ -335,12 +343,18 @@ pub async fn work(app: Arc<App>) {
             if q.repeat.is_some() { continue; }
             if !q.sending { waiting.insert(q.session); }
             if q.at.is_some_and(|t| t > now) { continue; }
+            if !q.startup_reported && !q.sending {
+                if let Some(from) = q.from.filter(|&from| from != 0 && from != q.session) {
+                    blocked.push((q.n, q.session, from));
+                }
+            }
             match first.iter_mut().find(|f| f.session == q.session) {
                 Some(f) if q.now && !f.now => *f = q.clone(),
                 Some(_) => {}
                 None => first.push(q.clone()),
             }
         }
+        report_startup_waits(&app, blocked);
         if expired { app.home.touch(); }
         if check_due && checking.as_ref().is_none_or(|job| job.is_finished()) {
             checking = Some(tokio::spawn(crate::ci::poll(app.clone())));
@@ -372,6 +386,28 @@ pub async fn work(app: Arc<App>) {
             });
         }
     }
+}
+
+/// Save each notice and the flag that suppresses duplicates under the same queue lock.
+fn report_startup_waits(app: &App, blocked: Vec<(u32, u32, u32)>) {
+    let mut changed = false;
+    for (n, to, from) in blocked {
+        if !app.session(to).is_some_and(|s| s.waiting_at_start()) {
+            continue;
+        }
+        let Some(sender) = app.session(from) else { continue };
+        let mut all = app.queue.lock().unwrap();
+        if all.len() >= CAPACITY {
+            break;
+        }
+        let Some(q) = all.iter_mut().find(|q| q.n == n && !q.startup_reported && !q.sending && q.failed.is_none()) else { continue };
+        q.startup_reported = true;
+        let text = format!("[utatane からの知らせ]\n依頼 {} は、セッション #{} の起動時の質問で回答待ちです。利用者が端末で答えるまで配送を待ちます。", n, to);
+        forget_refusal(&all, &sender);
+        all.push(Queued::message(app.fresh_id(), from, &text, None, false, Some((0, "utatane".into()))));
+        changed = true;
+    }
+    if changed { app.home.touch(); }
 }
 
 /// `false`: not now, try again later.

@@ -38,7 +38,7 @@
     python bench/quiet.py                         # 中身のない画面更新だけを送る会話の休眠（作り物の Claude を使う）
     python bench/mcp.py                          # MCP の窓口
     python bench/trust.py                        # 未知のフォルダで「信頼するか」に勝手に答えないこと
-    python bench/startup.py                      # 起動時の質問、その許可、Codex の更新（作り物の Codex を使う。約 6 分）
+    python bench/startup.py                      # 起動時の質問、再開、Codex の更新（作り物の Codex を使う。約 6 分）
     python bench/now.py                          # 作業中の送信、裏の作業が残るときの配送と予約（作り物の Claude と Codex を使う。約 3 分）
     python bench/ci_wait.py                      # PR の検査の成否、期限、取り消しと復元、再起動（作り物の gh と Claude）
     python bench/repeat.py                       # 繰り返しの取りこぼし、重なり、失敗、取り消しと復元、再起動
@@ -86,7 +86,7 @@
 | ファイル | 内容 |
 |---|---|
 | `sessions.json` | Project、会話の一覧、アーカイブの印、付けた名前、移した先の Project、予約、取り消した予約、開始待ちの依頼、エージェントが始めたセッションの番号、残り枠、公開中のポート |
-| `settings.json` | 各 CLI の起動引数、Claude のステータス行を使うか、Codex の起動時の質問を許可したか（`consent`） |
+| `settings.json` | 各 CLI の起動引数、Claude のステータス行を使うか、Codex の自動更新を許可したか（`consent`） |
 | `codex.json` | Codex の最後の更新（時刻、前後の版、失敗の理由） |
 | `mcp.json` | 使うときだけ起動する MCP サーバー（`mcpServers` の形で書く） |
 | `prices.txt`（任意） | 単価の追加と上書き。書き方は `assets/prices.txt` |

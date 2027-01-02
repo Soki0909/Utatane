@@ -1,6 +1,6 @@
 """What a CLI asks before it takes messages: left to the user, shown as waiting, and the
-message goes once after the answer. With the user's consent Codex does not ask in the
-folders they added, and is kept up to date. Uses a stand-in for Codex and its own homes,
+message goes once after the answer. The user's consent covers Codex updates. Uses
+a stand-in for Codex and its own homes,
 so it costs nothing and touches no settings. Needs aiohttp, and rustc for the stand-in.
 
     python bench/startup.py
@@ -150,17 +150,19 @@ async def main():
             check("it is off until the user agrees", o["consent"] is False)
             for f in (home, tmp / "n", Path(tmp.anchor)):
                 await do(do="add_project", root=str(f))
-            async with h.get("/api/options") as r:
-                folders = (await r.json())["folders"]
-            check("the folders it is about are shown before that", folders == [str(tmp / "a")], folders)
             await h.post("/api/options", json={"consent": True, "status_line": True, "args": {}})
             before = len(log("trust"))
             a = await start(tmp / "a")
+            check("an added folder still asks with updates on", await until(lambda: asked(a), 30))
+            check("no policy was sent to the shared server", not any(s.startswith("projects=") for x in log("start") for s in x["args"]))
+            check("update consent sends no input to the question", not (await info(a))["ask"]["plain"] and len(log("trust")) == before)
+            async with h.post(f"/api/s/{a}/close") as r:
+                assert r.status == 204, await r.text()
+            (fake / "trusted-folders.json").write_text(json.dumps([str(tmp / "a")]), encoding="utf-8")
+            before = len(log("trust"))
+            a = await start(tmp / "a")
             await do(do="queue", id=a, text="PEAR")
-            check("an added folder starts without the question", await until(lambda: prompts("PEAR"), 30) and len(log("trust")) == before)
-            server = [x["args"] for x in log("start") if "app-server" in x["args"]][-1]
-            told = [s for s in server if s.startswith("projects=")]
-            check("only that folder is trusted: no home, drive, refused or merely opened one", told == [f'projects={{{json.dumps(str(tmp / "a").lower())}={{trust_level="trusted"}}}}'], told)
+            check("a folder trusted in Codex starts without the question", await until(lambda: prompts("PEAR"), 30) and len(log("trust")) == before)
             check("and its screen does not offer updates", any("check_for_update_on_startup=false" in x["args"] for x in log("start")))
             async def idle():
                 return (await info(a))["doing"] == "idle"

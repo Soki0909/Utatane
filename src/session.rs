@@ -182,8 +182,7 @@ pub struct Home {
 pub struct Options {
     /// Ours takes the place of Claude's status line in sessions started here.
     pub status_line: bool,
-    /// Codex need not ask, when it starts, whether to trust a folder the user added as a
-    /// Project, or whether to update. Off until the user agrees, once.
+    /// Whether to keep Codex up to date automatically. Off until the user agrees.
     pub consent: bool,
     #[serde(default)]
     pub awake: bool,
@@ -541,6 +540,11 @@ impl Session {
             };
             self.asks(text.into(), false, None);
         }
+    }
+
+    pub fn waiting_at_start(&self) -> bool {
+        let i = self.inner.lock().unwrap();
+        i.state == State::Live && !i.ready && i.doing == Doing::Waiting && i.ask.is_some()
     }
 
     /// Says so once, so that a message sent after that starts it again.

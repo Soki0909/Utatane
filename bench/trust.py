@@ -4,8 +4,8 @@ model unless that fails.
 
     python bench/trust.py [--consent] [claude codex agy]
 
---consent adds a folder for Codex as a Project and agrees to its trust, so Codex gets
-one short prompt. A folder not added must still ask. `startup.py` tests the rest.
+--consent adds a folder for Codex as a Project and enables automatic updates.
+If the CLI asks, the message must wait for the user. `startup.py` tests the rest.
 """
 import asyncio
 import subprocess
@@ -51,9 +51,6 @@ async def main():
             for k, q in panes.items():
                 left = [x["failed"] for x in now["queue"] if x["session"] == q.sid]
                 told = next(s for s in now["sessions"] if s["id"] == q.sid)
-                if k == "added":
-                    check("codex: an added folder starts and gets the message", not left and told["answered"] and "PLUM" in q.screen(), q.screen()[-300:])
-                    continue
                 trust = next((t for t in ("do you trust", "trust this folder", "trust the") if t in q.screen().lower()), None)
                 check(f"{k}: " + ("the question is left to the user" if trust else "no question was asked"), trust in q.screen().lower() if trust else True, left)
                 if trust:

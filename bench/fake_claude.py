@@ -123,11 +123,31 @@ k.SetConsoleMode(stdin, 0x200)  # raw, with escape sequences
 log("start", pid=os.getpid(), key=E["UTATANE_KEY"], mcp=E["UTATANE_MCP_TOKEN"])
 while (LOG.parent / "hold").exists():
     time.sleep(0.05)
-hook("SessionStart")
-print("ready", flush=True)
+startup_question = Path.cwd() / ".fake-startup-question"
+starting = startup_question.exists()
+
+
+def ready():
+    global starting
+    while startup_question.exists():
+        time.sleep(0.05)
+    hook("SessionStart")
+    starting = False
+    print("ready", flush=True)
+
+
+if starting:
+    print(startup_question.read_text(encoding="utf-8"), flush=True)
+    threading.Thread(target=ready, daemon=True).start()
+else:
+    ready()
 raw = b""
 while True:
     raw += os.read(0, 65536)
+    if starting:
+        log("startup input", text=raw.decode(errors="replace"))
+        raw = b""
+        continue
     # A paste may come in pieces, and its marks too.
     while raw.count(b"\x1b[200~") > raw.count(b"\x1b[201~") or raw.endswith((b"\x1b[2", b"\x1b[20", b"\x1b[200")):
         raw += os.read(0, 65536)
