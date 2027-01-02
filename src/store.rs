@@ -145,6 +145,12 @@ impl App {
         self.sessions.lock().unwrap().get(&id).cloned()
     }
 
+    /// A point-in-time record only where low memory affected work or coincided with failure.
+    pub fn note_memory_pressure(&self, event: &str, id: u32, free: u64) {
+        let working: Vec<_> = self.sessions.lock().unwrap().values().filter(|s| s.at_work()).map(|s| s.id).collect();
+        crate::log(&format!("low memory: {event} #{id}, free={free} MiB, threshold={} MiB, cpu={}%, working={working:?}", self.low_mb, self.cpu.percent()));
+    }
+
     pub fn fresh_id(&self) -> u32 {
         let mut x = self.next.lock().unwrap();
         *x += 1;
@@ -464,11 +470,15 @@ pub async fn hibernate(app: Arc<App>, after: Duration, low_mb: u64) {
         all.sort_by_key(|(t, _)| std::cmp::Reverse(*t));
         let early: std::collections::HashSet<_> = app.queue.lock().unwrap().iter()
             .filter(|q| q.failed.is_none() && q.ci.is_some()).map(|q| q.session).collect();
-        let mut short = crate::session::free_mb() < low_mb;
+        let free = crate::session::free_mb();
+        let mut short = free < low_mb;
         for (t, s) in all {
             let after = if s.untouched() || early.contains(&s.id) { after.min(LOOKED) } else { after };
             // One at a time: the memory it frees shows only by the next look.
             if (t > after || short && t > Duration::from_secs(60).min(after)) && s.sleep().is_ok() {
+                if t <= after {
+                    app.note_memory_pressure("early sleep", s.id, free);
+                }
                 short = false;
             }
         }

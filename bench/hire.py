@@ -140,6 +140,10 @@ async def main():
     async with Core("--low-mb", "99999999") as c:
         await asyncio.sleep(4)
         check("a restart keeps the line, and short of memory it waits too", waiting() == [line[1], "LATER", "NOWHERE", "LAST"] and len(ids()) == 5, waiting())
+        log_file = tmp / "data" / "log.txt"
+        pressure = [l for l in log_file.read_text(encoding="utf-8").splitlines() if "low memory:" in l]
+        check("memory pressure is recorded once with capacity and working sessions",
+              len(pressure) == 1 and re.search(r"low memory: start request #\d+, free=\d+ MiB, threshold=99999999 MiB, cpu=\d+%, working=\[\]", pressure[0]), pressure)
         gone.rmdir()
 
     async with Core("--low-mb", "0") as c:

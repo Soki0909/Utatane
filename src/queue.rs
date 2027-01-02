@@ -243,7 +243,14 @@ async fn over(app: &Arc<App>, s: &Session, n: u32, r: Result<bool, String>) {
         Err(e) => {
             crate::log(&format!("queue: {e}"));
             app.home.touch();
-            store::announce(app, s.id, "送れませんでした", &e).await;
+            let free = crate::session::free_mb();
+            let body = if free < app.low_mb {
+                app.note_memory_pressure("delivery failed in session", s.id, free);
+                format!("{e}\n失敗時の空きメモリは {free} MB でした")
+            } else {
+                e
+            };
+            store::announce(app, s.id, "送れませんでした", &body).await;
         }
     }
 }
