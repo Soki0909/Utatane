@@ -23,6 +23,8 @@ ROOT = Path(__file__).resolve().parent.parent
 PORT = 18813
 BASE = f"http://127.0.0.1:{PORT}"
 CLEAR = {"claude": "/clear", "codex": "/new"}
+RECALL = "Which word did I ask you to remember? Reply with only that word reversed."
+UNCHECKED = False
 KINDS = ("claude", "codex", "agy")
 
 
@@ -90,6 +92,58 @@ async def ready(p):
         await asyncio.sleep(6)
 
 
+async def live_state(http):
+    async with http.ws_connect("/live") as ws:
+        return await ws.receive_json(timeout=5)
+
+
+def agy_quota_reason(state, sid, previous, now):
+    # A wrong reply clears the queued prompt. It is a test failure even if quota
+    # is low afterwards. Only consider the recall attempt we just enqueued.
+    q = next((q for q in state["queue"] if q["session"] == sid and q["text"] == RECALL and q["n"] not in previous), None)
+    if not q or q["sending"]:
+        return None
+    if q["failed"]:
+        # The refusal comes from ACP through the delivery queue, not answer text.
+        if re.search(r"\b(?:no quota|quota (?:is )?(?:exhausted|exceeded)|usage limit (?:reached|exceeded))\b", q["failed"], re.I):
+            return q["failed"]
+        return None
+    usage = state["quota"].get("agy") or {}
+    if not now - 900 <= usage.get("at", 0) <= now:
+        return None
+    for window in usage["windows"]:
+        # Same scope and cutoff as quota::blocked_until.
+        name = window["name"]
+        if (" " not in name or name.startswith("Gemini")) and window["left"] < 0.5 and (window.get("reset") or 0) > now:
+            return f"{name}: {window['left']}%"
+
+
+async def check_recall(p, name, woke=True, detail=""):
+    global UNCHECKED
+    previous = set()
+    if p.name == "agy":
+        previous = {q["n"] for q in (await live_state(p.http))["queue"]}
+        async with p.http.get("/api/memory") as response:
+            await response.read()
+    await p.turn(RECALL)
+    await asyncio.sleep(2)
+    screen = p.screen()
+    if woke and p.name == "agy" and "TOCIRPA" not in screen:
+        state = await live_state(p.http)
+        reason = agy_quota_reason(state, p.sid, previous, time.time())
+        if reason:
+            UNCHECKED = True
+            print(f"NOT CHECKED  {name}  利用枠切れ: {reason}")
+            return
+    check(name, woke and "TOCIRPA" in screen, detail or ("" if "TOCIRPA" in screen else screen))
+
+
+def result_code():
+    if not core.OK:
+        return 1
+    return 2 if UNCHECKED else 0
+
+
 async def agent(http, core, name, cwd):
     async with http.post("/api/s", json={"kind": name, "cwd": cwd}) as r:
         if r.status != 200:
@@ -118,9 +172,7 @@ async def agent(http, core, name, cwd):
     await p.until(lambda i: i["quiet_s"] >= 2, 40)
     print(f"    awake again and quiet after {time.monotonic() - t0:.1f} s")
     await ready(p)
-    await p.turn("Which word did I ask you to remember? Reply with only that word reversed.")
-    await asyncio.sleep(2)
-    check(f"{name} remembers after waking", s == 204 and "TOCIRPA" in p.screen(), t or ("" if "TOCIRPA" in p.screen() else p.screen()))
+    await check_recall(p, f"{name} remembers after waking", s == 204, t)
     if name not in CLEAR:
         return p
     await p.say(CLEAR[name])
@@ -161,4 +213,4 @@ async def main():
 
 if __name__ == "__main__":
     asyncio.run(main())
-    sys.exit(0 if core.OK else 1)
+    sys.exit(result_code())
