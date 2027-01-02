@@ -30,6 +30,8 @@ pub struct Wish {
     /// Too late to cancel.
     #[serde(skip_deserializing)]
     pub starting: bool,
+    #[serde(skip)]
+    pub(crate) memory_noted: bool,
 }
 
 /// A local port opened to the user's own devices, until its session closes.
@@ -330,14 +332,21 @@ fn hired(app: &App) -> Vec<Arc<Session>> {
 }
 
 /// Why none can start now.
-fn full(app: &App) -> Option<String> {
+#[derive(Clone, Copy)]
+enum Full {
+    Busy,
+    Memory(u64),
+}
+
+fn full(app: &App) -> Option<Full> {
     let all = hired(app);
     let q = app.queue.lock().unwrap();
     let busy = |s: &&Arc<Session>| s.is_live() && !s.is_done() || q.iter().any(|q| q.session == s.id && q.failed.is_none());
     if all.iter().filter(busy).count() >= HIRED {
-        return Some(format!("{HIRED} sessions started by agents are still at work"));
+        return Some(Full::Busy);
     }
-    (crate::session::free_mb() < app.low_mb).then(|| "this PC is short of memory".into())
+    let free = crate::session::free_mb();
+    (free < app.low_mb).then_some(Full::Memory(free))
 }
 
 /// Puts those that are done to sleep, the longest left alone first, until no more than `keep`
@@ -364,8 +373,18 @@ async fn hire(app: &Arc<App>, project: u32, kind: Kind, task: &str, by: u32) -> 
     }
     let one = app.desk.hiring.lock().await;
     let ahead = app.desk.wishes.lock().unwrap().len();
-    let w = Wish { n: app.fresh_id(), project, kind, task: task.into(), by, starting: false };
-    let why = full(app).or_else(|| (ahead > 0).then(|| "others asked before".into()));
+    let blocked = full(app);
+    let mut w = Wish { n: app.fresh_id(), project, kind, task: task.into(), by, starting: false, memory_noted: false };
+    let why = match blocked {
+        Some(Full::Busy) => Some(format!("{HIRED} sessions started by agents are still at work")),
+        Some(Full::Memory(free)) => {
+            app.note_memory_pressure("start request", w.n, free);
+            w.memory_noted = true;
+            Some(format!("this PC is short of memory ({free} MiB available)"))
+        }
+        None if ahead > 0 => Some("others asked before".into()),
+        None => None,
+    };
     let Some(why) = why else {
         clear(app, HIRED - 1);
         begin(app, &w).await?;
@@ -389,7 +408,15 @@ pub async fn hire_next(app: Arc<App>) {
         return;
     }
     clear(&app, 0);
-    if full(&app).is_some() {
+    if let Some(blocked) = full(&app) {
+        if let Full::Memory(free) = blocked {
+            let request = app.desk.wishes.lock().unwrap().first_mut().and_then(|w| {
+                (!std::mem::replace(&mut w.memory_noted, true)).then_some(w.n)
+            });
+            if let Some(n) = request {
+                app.note_memory_pressure("start request", n, free);
+            }
+        }
         return;
     }
     let first = app.desk.wishes.lock().unwrap().first_mut().map(|w| {
