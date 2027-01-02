@@ -3,8 +3,11 @@
 //   NODE_PATH=<node_modules with playwright-core> node bench/ui.cjs <folder for pictures>
 const { chromium } = require('./playwright.cjs'), { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path')
 const out = process.argv[2] ?? os.tmpdir(), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'utatane-ui-')), exe = path.join(__dirname, '../target/release/utatane.exe')
-let bad = 0
-const check = (what, ok, more = '') => { console.log(ok ? 'PASS' : 'FAIL', what, more); if (!ok) bad++ }
+let bad = 0, onFailure = () => {}
+const check = (what, ok, more = '') => {
+  console.log(ok ? 'PASS' : 'FAIL', what, more)
+  if (!ok) { bad++; onFailure(what) }
+}
 const roots = ['alpha', 'beta'].map(n => { const d = path.join(tmp, n); fs.mkdirSync(d); return d })
 const home = path.join(tmp, 'home'), put = (f, lines) => { f = path.join(home, f); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, lines.map(l => JSON.stringify(l)).join('\n') + '\n') }
 const uid = n => `00000000-0000-4000-8000-00000000000${n}`, enc = p => p.replace(/[^a-zA-Z0-9]/g, '-')
@@ -42,14 +45,62 @@ const bin = path.join(tmp, 'bin'); fs.mkdirSync(bin); fs.copyFileSync(path.join(
 const env = { ...process.env, USERPROFILE: home }, PATH = Object.keys(env).find(k => k.toUpperCase() === 'PATH')
 env[PATH] = bin + ';' + env[PATH]
 for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || key.toUpperCase().startsWith("UTATANE_")) delete env[key]
+// Only in-memory diagnostics from the synthetic test, without URLs or headers.
+const cpuTimes = () => os.cpus().reduce((sum, { times }) => {
+  sum.total += Object.values(times).reduce((a, b) => a + b)
+  sum.idle += times.idle
+  return sum
+}, { total: 0, idle: 0 })
+const clean = text => text.replaceAll(tmp, '[test data]').replaceAll(__dirname, '[bench]')
+  .replaceAll(process.env.USERPROFILE || tmp, '[home]').replace(/([?&]t=)[a-zA-Z0-9]+/g, '$1[redacted]')
+const tail = f => {
+  try { return fs.readFileSync(f, 'utf8').trimEnd().split(/\r?\n/).slice(-50).map(clean) } catch (e) { return [e.code || e.name] }
+}
 ;(async () => {
   const core = spawn(exe, ['--tray', '0', '--port', '18814', '--data', path.join(tmp, 'data')], { env })
-  core.stderr.on('data', b => console.log('core:', String(b).trim()))
-  const link = await new Promise(r => core.stdout.once('data', b => r(String(b).trim())))
-  let browser
+  const errors = [], network = [], stderr = [], failures = []
+  let browser, firstFailure, phase = 'core startup'
+  const capture = async () => {
+    fs.mkdirSync(out, { recursive: true })
+    const free = os.freemem(), a = cpuTimes()
+    const pages = browser?.contexts().flatMap(c => c.pages()) ?? []
+    const screenshots = Promise.allSettled(pages.map((p, i) => p.screenshot({
+      path: path.join(out, `failure-${i + 1}.png`), timeout: 2500
+    })))
+    await new Promise(r => setTimeout(r, 250))
+    const b = cpuTimes(), total = b.total - a.total
+    const cpuPercent = total > 0 ? Math.round(100 * (1 - (b.idle - a.idle) / total)) : null
+    return { freeMiB: Math.round(free / 2**20), cpuPercent, screenshots: (await screenshots).map(x => x.status),
+      coreLog: tail(path.join(tmp, 'data', 'log.txt')), smallCoreLog: tail(path.join(tmp, 'small', 'log.txt')),
+      coreStderr: stderr.slice(-50), pageErrors: errors.slice(-50), network: network.slice(-50) }
+  }
+  onFailure = what => {
+    failures.push({ phase, what })
+    firstFailure ??= capture().catch(e => ({ captureError: clean(e.message) }))
+  }
+  const remember = (list, text) => { if (list.length >= 100) list.shift(); list.push(clean(text)) }
+  core.stderr.on('data', b => { const line = clean(String(b).trim()); remember(stderr, line); console.log('core:', line) })
+  const linkReady = new Promise((resolve, reject) => {
+    core.stdout.once('data', b => resolve(String(b).trim()))
+    core.once('error', reject)
+    core.once('exit', code => reject(Error(`core exited before its address was read (${code})`)))
+  })
+  const endpoint = request => {
+    const url = new URL(request.url())
+    return url.hostname === '127.0.0.1' ? url.pathname : url.protocol
+  }
+  const watch = p => {
+    p.on('pageerror', e => remember(errors, String(e)))
+    p.on('console', m => { if (m.type() === 'error' && !/409|410|423/.test(m.text())) remember(errors, m.text()) })
+    p.on('requestfailed', r => remember(network, `${r.resourceType()} ${endpoint(r)} · ${r.failure()?.errorText}`))
+    p.on('response', r => {
+      if (r.status() >= 400) remember(network, `${r.status()} ${endpoint(r)}`)
+    })
+  }
   try {
+    const link = await linkReady
+    phase = 'browser launch'
     browser = await chromium.launch({ channel: 'msedge' })
-    const errors = [], watch = p => { p.on('pageerror', e => errors.push(String(e))); p.on('console', m => m.type() === 'error' && !/409|410|423/.test(m.text()) && errors.push(`${m.text()} ${m.location().url}`)) }
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 760 } }), g = await ctx.newPage()
     watch(g)
     const api = (p, body) => g.evaluate(([p, b]) => fetch('/api' + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }).then(async r => [r.status, await r.text()]), [p, body])
@@ -62,6 +113,7 @@ for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || ke
       headers: { Origin: new URL(link).origin }, data: { do: 'import', closed: [], sessions: [], quota },
     })
     if (seeded.status() !== 204) throw Error('could not seed test quota')
+    phase = 'first page'
     await g.goto(link); await g.waitForSelector('#panes .go')
     for (const root of roots) await api('/do', { do: 'add_project', root })
     check('a folder cannot be added twice', (await api('/do', { do: 'add_project', root: roots[0] }))[0] === 409)
@@ -70,6 +122,7 @@ for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || ke
     const unfold = async () => { await g.waitForSelector('.project'); for (const n of ['alpha', 'beta']) await g.click(`.project [aria-expanded=false]:has-text("${n}")`); await g.waitForSelector('.older[aria-expanded=false]', { timeout: 5000 }).catch(() => {}); while (await g.locator('.older[aria-expanded=false]').count()) await g.click('.older[aria-expanded=false]') }
     await unfold()
     const start = async n => { await g.click(`[aria-label="${n}で新しく始める"]`); await g.click('dialog button:has-text("シェル")'); await g.waitForSelector('.pane.on .xterm-rows') }
+    phase = 'shell terminal'
     await start('alpha'); await g.waitForTimeout(1500); await g.keyboard.type('echo in-$((40+2)); pwd\r')
     check('typing reaches the shell in its folder', await screen(process.env.SHELL ? 'alpha' : 'alpha'))
     await start('beta'); await g.waitForTimeout(1500)
@@ -85,8 +138,9 @@ for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || ke
     await g.keyboard.type(ask('npm run build')); await screen('sent 200')
     check('a question shows with buttons', await g.waitForSelector('#ask >> text=npm run build', { timeout: 5000 }).then(() => true, () => false) && await g.locator('#ask button:has-text("許可")').count() === 1)
     await g.screenshot({ path: path.join(out, 'pc.png') })
-    await g.click('#ask button:has-text("拒否")'); await g.waitForTimeout(500)
-    check('and goes once answered', !await g.locator('#ask').isVisible())
+    phase = 'desktop answer'
+    await g.click('#ask button:has-text("拒否")')
+    check('and goes once answered', await g.waitForSelector('#ask', { state: 'hidden', timeout: 5000 }).then(() => true, () => false))
     // One too long for the state, on a phone: read to its end, and only then allowed.
     {
     const c = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, storageState: await ctx.storageState() }), h = await c.newPage(); watch(h)
@@ -97,7 +151,11 @@ for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || ke
     await h.waitForSelector('#ask >> text=THE END', { timeout: 5000 }); await h.waitForTimeout(200)
     const box = await yes.boundingBox(); await h.screenshot({ path: path.join(out, 'phone-long.png') })
     check('a long question can be read and answered on a phone', early && await yes.isEnabled() && box.y + box.height < 844 && box.x + box.width <= 390, JSON.stringify([early, box]))
-    await h.click('#ask button:has-text("拒否")'); await h.waitForTimeout(500); check('and goes once answered there', !await h.locator('#ask').isVisible()); await c.close() }
+    phase = 'phone answer'
+    await h.click('#ask button:has-text("拒否")')
+    check('and goes once answered there', await h.waitForSelector('#ask', { state: 'hidden', timeout: 5000 }).then(() => true, () => false))
+    await c.close() }
+    phase = 'other page checks'
     check('an old answer is refused', (await api('/do', { do: 'answer', id: 4, ask: 1, allow: false }))[0] === 409)
     await g.reload(); await g.waitForTimeout(1500)
     check('and folds the Projects again', await g.locator('#list [aria-expanded=true]').count() === 0); await unfold()
@@ -487,7 +545,7 @@ for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || ke
     const asked = []; ctx.on('request', r => asked.push(r.url()))
     for (const width of [360, 390]) {
       const c = await browser.newContext({ viewport: { width, height: 640 }, hasTouch: true, isMobile: true, storageState: await ctx.storageState() }), h = await c.newPage(), got = [], loaded = []; watch(h)
-      h.on('request', r => loaded.push(new URL(r.url()).pathname)); h.on('websocket', w => /\/ws\//.test(w.url()) && w.on('framesent', f => typeof f.payload !== 'string' && got.push(f.payload.toString('latin1'))))
+      h.on('request', r => loaded.push(endpoint(r))); h.on('websocket', w => /\/ws\//.test(w.url()) && w.on('framesent', f => typeof f.payload !== 'string' && got.push(f.payload.toString('latin1'))))
       await h.goto(link); await h.waitForSelector('.pane'); await h.evaluate(() => { const s = [...document.querySelectorAll('#open .row')].find(x => x.textContent.includes('alpha') && x.textContent.includes('シェル')); s.click() }); await h.waitForSelector('.pane .xterm-rows'); await h.waitForTimeout(800)
       const more = h.locator('#keys [aria-label="その他のキー"]'), box = await more.boundingBox()
       check(`${width}: the way to all keys is in view, and nothing of them loaded`, box.x >= 0 && box.x + box.width <= width && box.height >= 44 && !loaded.includes('/keys.js') && await h.locator('#kbd').count() === 0); await h.screenshot({ path: path.join(out, `keys-${width}-closed.png`) })
@@ -620,6 +678,19 @@ for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || ke
     await reader.close()
     check('no page errors', !errors.length, errors.join(' | '))
     await g.evaluate(() => { document.querySelectorAll('.term').length })
-  } finally { await browser?.close(); core.kill() }
+  } catch (e) {
+    onFailure(clean(e.stack ?? String(e)))
+    throw e
+  } finally {
+    try {
+      if (firstFailure) {
+        fs.mkdirSync(out, { recursive: true })
+        const data = await firstFailure
+        const report = JSON.stringify({ failures, ...data }, null, 2)
+        fs.writeFileSync(path.join(out, 'failure.json'), report + '\n')
+      }
+    } catch (e) { console.error('could not write test diagnostics:', clean(e.message)) }
+    finally { await browser?.close(); core.kill() }
+  }
   process.exit(bad ? 1 : 0)
-})().catch(e => { console.log(e); process.exit(1) })
+})().catch(e => { console.log(clean(e.stack ?? String(e))); process.exit(1) })
