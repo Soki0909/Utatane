@@ -1,5 +1,5 @@
 // The panel on the right (the whole screen on a phone). Loaded when first opened.
-export default function ({ $, el, icon, ib, kind, copy, api, run, KIND, project, state, focused, show, command, by, label, live, phone, acts }) {
+export default function ({ $, el, icon, ib, kind, copy, api, run, KIND, project, state, focused, show, command, by, label, caption, live, phone, acts }) {
   const box = $('panel'), body = el('div', { cls: 'body' }), tabs = el('nav')
   let tab, token = 0, reading
   body.addEventListener('scroll', () => reading?.follow(), { passive: true })
@@ -262,12 +262,15 @@ export default function ({ $, el, icon, ib, kind, copy, api, run, KIND, project,
   }
   function jobs() {
     const { queue, shares, wishes, gone } = live()
-    const to = q => by(q.session) ? `${project(by(q.session).project)?.name ?? ''} · ${label(by(q.session))}` : ''
+    const to = q => {
+      const s = by(q.session)
+      return s && caption(s)
+    }
     return [...wishes.length ? [el('h3', { textContent: `開始待ち ${wishes.length}件` })] : [], ...wishes.map((w, i) => el('div', { cls: 'job' }, el('small', { cls: 'dim', textContent: `${i + 1}番目 · ${project(w.project)?.name ?? ''} · ${KIND[w.kind]}${w.starting ? ' · 始めています' : ''}（${by(w.by) ? label(by(w.by)) : `#${w.by}`} から）` }),
       el('span', {}, !w.starting && ib('x', '開始を取り消す', run(() => command({ do: 'dismiss', n: w.n })))), el('p', { textContent: w.task }))),
-    ...wishes.length && queue.length ? [el('h3', { textContent: '送る文' })] : [], ...queue.map(q => el('div', { cls: 'job' }, el('small', { cls: q.failed ? 'bad' : 'dim', textContent: `${to(q)} ${q.repeat ? goes(q) : q.failed ?? goes(q)}${q.by ? `（${q.by}）` : ''}` }),
+    ...wishes.length && queue.length ? [el('h3', { textContent: '送る文' })] : [], ...queue.map(q => el('div', { cls: 'job' }, el('small', { cls: `job-label ${q.failed ? 'bad' : 'dim'}` }, to(q), el('span', { textContent: `${q.repeat ? goes(q) : q.failed ?? goes(q)}${q.by ? `（${q.by}）` : ''}` })),
       el('span', {}, ...q.sending ? [] : [q.failed ? ib('redo', 'もう一度', run(() => command({ do: 'retry', n: q.n }))) : !q.now && !q.ci && !q.repeat && ib('now', 'すぐ送る', run(() => command({ do: 'hurry', n: q.n }))), !q.ci && ib('name', '取り消して編集', run(() => edit(q))), ib('x', '取り消す', run(() => command({ do: 'cancel', n: q.n })))]), el('p', { textContent: q.text }))),
-    ...gone.length ? [el('h3', { textContent: '取り消した予約' })] : [], ...gone.toReversed().map(g => el('div', { cls: 'job' }, el('small', { cls: 'dim', textContent: `${to(g)}${g.at ? ` ${stamp(g.at)}` : ''}${g.by ? `（${g.by}）` : ''}${g.who ? ` ${g.who} が取り消しました` : ''}` }),
+    ...gone.length ? [el('h3', { textContent: '取り消した予約' })] : [], ...gone.toReversed().map(g => el('div', { cls: 'job' }, el('small', { cls: 'job-label dim' }, to(g), el('span', { textContent: `${g.at ? stamp(g.at) : ''}${g.by ? `（${g.by}）` : ''}${g.who ? ` ${g.who} が取り消しました` : ''}` })),
       el('span', {}, ib('restore', '元に戻す', run(() => command({ do: 'restore', n: g.n }))), g.who && ib('check', '確認した', run(() => command({ do: 'forget', n: g.n })))), el('p', { textContent: g.text }))),
     ...shares.length ? [el('h3', { textContent: '自分の端末に公開中の画面' })] : [], ...shares.map(s => el('div', { cls: 'job' }, el('a', { textContent: `localhost:${s.port}`, href: s.url, target: '_blank', rel: 'noopener noreferrer' }), ib('x', '公開を止める', run(() => command({ do: 'unshare', at: s.at })))))]
   }
@@ -295,7 +298,7 @@ export default function ({ $, el, icon, ib, kind, copy, api, run, KIND, project,
       e.preventDefault()
       await command({ do: 'queue', id: s.id, text: t.value, now: w.value === 'soon', after_limit: w.value === 'limit', at: w.value === 'at' && !recurring() ? Math.floor(new Date(at.value) / 1000) : null, ...(recurring() ? { repeat: repeat.value, repeat_at: at.value } : {}) })
       t.value = ''; keep()
-    }) }, el('small', { textContent: `${label(s)} に送る` }), t, w, at, repeat, pc, el('button', { cls: 'go', textContent: '予約する' }))] : [el('p', { cls: 'none', textContent: 'AIのセッションを選ぶと、送る内容を予約できます' })], list)
+    }) }, el('small', {}, caption(s, `${label(s)} に送る`)), t, w, at, repeat, pc, el('button', { cls: 'go', textContent: '予約する' }))] : [el('p', { cls: 'none', textContent: 'AIのセッションを選ぶと、送る内容を予約できます' })], list)
     jobs.box = list; list.replaceChildren(...jobs())
   }
 
@@ -305,7 +308,7 @@ export default function ({ $, el, icon, ib, kind, copy, api, run, KIND, project,
     if (!s) return none('セッションを選んでください')
     token++
     // The second of a double click would fall on the session that comes next.
-    body.replaceChildren(el('p', { cls: 'dim', textContent: `${project(s.project)?.name ?? ''} · ${label(s)}` }), el('div', { cls: 'acts items' }, ...acts(s, e => e.detail < 2 && void (phone.matches && close()))))
+    body.replaceChildren(el('p', { cls: 'dim' }, caption(s)), el('div', { cls: 'acts items' }, ...acts(s, e => e.detail < 2 && void (phone.matches && close()))))
   }
 
   const none = m => { token++; body.replaceChildren(el('p', { cls: 'none', textContent: m })) }

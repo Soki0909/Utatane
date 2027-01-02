@@ -109,6 +109,27 @@ for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || ke
     for (let i = 0; i < 2; i++) await g.evaluate(b => fetch('/api/do', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }), imported)
     await g.waitForTimeout(400)
     check('an import adds what exists, once', await g.locator('#list .row:has-text("ママレードの話")').count() === 1 && await g.locator('.row:has-text("ファイルのない会話")').count() === 0)
+    const numberOf = await g.evaluate(async () => '#' + (await (await fetch('/api/s')).json()).find(s => s.title === 'ママレードの話').id)
+    const shownNumber = `.session-number:text-is("${numberOf}")`
+    const numbered = g.locator('#list .row').filter({ has: g.locator(shownNumber) })
+    await numbered.waitFor()
+    check('the session number is visible and included in its tooltip', await numbered.isVisible() && (await numbered.getAttribute('title')).endsWith(numberOf))
+    check('shells and closed conversations have no number', await g.locator('#list .row:has-text("シェル") .session-number, #list .was .session-number').count() === 0)
+    const rowHeight = (await numbered.boundingBox()).height, rename = name => api('/do', { do: 'rename_session', id: +numberOf.slice(1), name })
+    await rename('長い題名'.repeat(24))
+    await numbered.locator('span:has-text("長い題名")').waitFor()
+    check('a long title is shortened before the number, on the same row', await numbered.evaluate((row, height) => {
+      const [title, number] = [row.querySelector('span'), row.querySelector('.session-number')]
+      return row.offsetHeight === height && title.scrollWidth > title.clientWidth && getComputedStyle(title).textOverflow === 'ellipsis'
+        && number.scrollWidth === number.clientWidth && number.getBoundingClientRect().right <= row.getBoundingClientRect().right
+    }, rowHeight))
+    await rename('ママレードの話')
+    await numbered.click({ button: 'right' })
+    check('the session menu heading includes the same number', await g.locator(`dialog h2 ${shownNumber}`).count() === 1)
+    await g.keyboard.press('Escape')
+    await g.fill('#find input', numberOf)
+    check('a hash and number find exactly the open session', await g.locator('#list .row').count() === 1 && await numbered.count() === 1 && await g.locator('#list .was').count() === 0)
+    await g.fill('#find input', '')
     await g.waitForFunction(() => /\d+ MB/.test(document.querySelector('#pc').textContent), null, { timeout: 9000 })
     const corner = (await g.innerText('#corner')).replace(/\s+/g, ' ')
     check('the corner shows limits, sessions, CPU and memory', /60% 1時間 14% 3日 \d+%.* \d+%.* 2 \d+% \d+ MB/.test(corner), corner)
@@ -337,7 +358,9 @@ for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || ke
     {
     const above = h => h.locator('#bar button:visible').evaluateAll(a => a.map(b => b.ariaLabel).join()), title = () => g.innerText('.pane.on > header .cut'), acts = () => g.locator('.acts button').evaluateAll(a => a.map(b => b.innerText.trim()).join())
     check('above on a PC: copy, side by side, the panel', await above(g) === '最後の回答をコピー,並べる,パネル', await above(g))
+    check('the chosen split pane shows the same number', await g.locator(`.pane.on > header ${shownNumber}`).isVisible())
     await g.click('#talk'); await g.click('#panel nav [aria-label="操作"]'); await g.waitForSelector('.acts')
+    check('the operation heading shows the same number', await g.locator(`#panel .body p ${shownNumber}`).isVisible())
     check('the panel holds what the menu above did', await acts() === '名前を変える,再開,アーカイブ,閉じる', await acts()); await g.screenshot({ path: path.join(out, 'acts.png') })
     await g.click('.acts button:has-text("名前を変える")'); await g.fill('dialog input', 'マーマレードの話'); await g.click('dialog .go')
     check('a new name shows there at once', await g.waitForSelector('#panel .body p:has-text("マーマレードの話")', { timeout: 4000 }).then(() => true, () => false))
@@ -360,6 +383,10 @@ for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || ke
     for (const width of [360, 390]) {
       const c = await browser.newContext({ viewport: { width, height: 740 }, hasTouch: true, isMobile: true, permissions: ['clipboard-read', 'clipboard-write'], storageState: await ctx.storageState() }), h = await c.newPage(); watch(h)
       await h.goto(g.url()); await h.waitForSelector('.pane .say'); check(`above on a phone ${width} wide, asleep: the panel alone`, await above(h) === '一覧を開く,パネル', await above(h))
+      check(`the top bar includes ${numberOf} at ${width}px`, await h.locator(`#title ${shownNumber}`).isVisible())
+      await h.tap('#menu'); await h.fill('#find input', numberOf)
+      check(`the sidebar finds ${numberOf} at ${width}px`, await h.locator('#list .row').count() === 1 && await h.locator(`#list .row ${shownNumber}`).isVisible())
+      await h.locator('#list .row').tap()
       const b = h.locator('#keys > button').first(), box = await b.boundingBox(); await h.screenshot({ path: path.join(out, `copy-${width}.png`) }); await b.tap()
       const told = await h.waitForSelector('#keys > button:first-child [href="#i-check"]', { timeout: 5000 }).then(() => true, () => false), t = await h.evaluate(() => navigator.clipboard.readText())
       check('the last answer is copied from the left end of the keys, and it says so there', told && await b.getAttribute('aria-label') === '最後の回答をコピー' && box.x < 8 && box.width >= 39 && box.height >= 44 && t.includes('MARMALADE'), t.slice(0, 30)); await h.screenshot({ path: path.join(out, `copied-${width}.png`) })
@@ -391,10 +418,12 @@ for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || ke
     // A queued message goes back into the box to be edited.
     await g.click('#list .row:has-text("ママレードの話")'); await g.click('#talk'); await g.click('#panel nav [aria-label="予約"]')
     const repeating = g.locator('.later select[aria-label="繰り返し"]')
+    check('the reservation form names the destination by number', await g.locator(`.later ${shownNumber}`).isVisible())
     check('repeat is hidden without a time', !await repeating.isVisible())
     await g.selectOption('.later select[aria-label="送る時"]', 'at')
     check('a timed message can repeat', await repeating.isVisible() && (await repeating.locator('option').allTextContents()).join() === '1 回,毎日,平日,毎週')
     await g.fill('.later textarea', '明日の話'); await g.selectOption('.later select[aria-label="送る時"]', 'at'); await g.fill('.later input', new Date(Date.now() + 86400000 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)); const at = await g.inputValue('.later input'); await g.click('.later .go'); await g.waitForSelector('.job')
+    check('the pending reservation names the same destination', await g.locator(`.job ${shownNumber}`).isVisible())
     check('a queued message is marked, in the list and above', await g.locator('#open .row:has-text("ママレードの話") .due').count() === 1 && /\d/.test(await g.innerText('#queued')), await g.getAttribute('#queued', 'title')); await g.screenshot({ path: path.join(out, 'queued.png') })
     await g.fill('.later textarea', '書きかけ'); await g.click('#open .row:has-text("シェル")'); await g.click('.job [aria-label="取り消して編集"]'); await g.waitForFunction(() => !document.querySelector('.job'))
     check('taking back a queued message puts it in the box', await g.inputValue('.later textarea') === '書きかけ\n明日の話' && await g.inputValue('.later input') === at && await g.inputValue('.later select[aria-label="送る時"]') === 'at', await g.inputValue('.later textarea'))

@@ -51,12 +51,17 @@ const project = id => S.projects.find(p => p.id === id)
 // It has answered, but what it started may still run.
 const state = s => s.state !== 'live' ? s.state : s.doing === 'idle' && s.background > 0 && !s.ask ? 'background' : s.doing
 const label = s => s.title || KIND[s.kind]
+const number = s => s.kind === 'shell' ? '' : `#${s.id}`
+const numberMark = s => number(s) && el('small', { cls: 'session-number', textContent: number(s) })
+const withNumber = (s, title) => [title, number(s)].filter(Boolean).join(' ')
+const inProject = s => `${project(s.project)?.name ?? ''} · ${label(s)}`
+const caption = (s, title = inProject(s)) => el('span', { cls: 'session-caption', title: withNumber(s, title) }, el('span', { cls: 'cut', textContent: title }), numberMark(s))
 const dot = s => el('i', { cls: `dot ${state(s)}`, title: STATE[state(s)] }, state(s) === 'asleep' && icon('doze'))
 
 // One dialog at a time. `fill` gets a function that closes it.
 function dialog(title, fill) {
   const d = $('dialog'), close = () => d.close()
-  d.replaceChildren(el('h2', { textContent: title }), ...fill(close))
+  d.replaceChildren(el('h2', {}, title), ...fill(close))
   if (!d.open) d.showModal()
 }
 $('dialog').onclick = e => { if (e.target === e.currentTarget) e.currentTarget.close() }
@@ -80,7 +85,7 @@ class Pane {
     this.body = el('div', { cls: 'term' })
     // Kept from one state to the next, so that a press is not lost between them.
     this.nap = ib('doze', '休眠', () => nap(id))
-    this.head = el('header', {}, el('i'), el('span', { cls: 'cut' }), this.nap, ib('x', 'この区画を外す', () => unsplit(id)))
+    this.head = el('header', {}, el('i'), el('span'), this.nap, ib('x', 'この区画を外す', () => unsplit(id)))
     this.el = el('section', { cls: 'pane' }, this.head, this.body)
     this.el.addEventListener('pointerdown', () => { if (focus !== id) { focus = id; save(); draw() } }, true)
     this.body.addEventListener('paste', e => { const f = pictures(e.clipboardData?.files); if (f.length) { e.preventDefault(); e.stopPropagation(); hand(id, f) } }, true)
@@ -94,7 +99,7 @@ class Pane {
     const s = by(this.id)
     this.el.classList.toggle('on', this.id === focus)
     const [mark, title] = this.head.children
-    mark.replaceWith(dot(s)); title.textContent = `${project(s.project)?.name ?? ''} · ${label(s)}`; this.nap.hidden = !naps(s)
+    mark.replaceWith(dot(s)); title.replaceWith(caption(s)); this.nap.hidden = !naps(s)
     if (s.state === 'live') { if (!this.term) this.start() } else {
       this.stop()
       if (this.note !== s.state) {
@@ -291,9 +296,10 @@ const recall = run(async force => {
   if (found) await search(); else side()
 })
 async function search() {
-  const w = words, r = w ? await api('/history?words=' + encodeURIComponent(w)) : null
+  const w = words, r = w && !numberQuery(w) ? await api('/history?words=' + encodeURIComponent(w)) : null
   if (w === words) { found = r; side() }
 }
+const numberQuery = w => /^#\d+$/.test(w)
 const age = t => { const m = (Date.now() / 1000 - t) / 60; return m < 60 ? `${Math.max(1, Math.round(m))}分` : m < 1440 ? `${Math.floor(m / 60)}時間` : m < 43200 ? `${Math.floor(m / 1440)}日` : new Date(t * 1000).toLocaleDateString('ja', { month: 'numeric', day: 'numeric' }) }
 // Those at work or waiting for the user, then by the last answer.
 const busy = s => !!s.ask || s.state === 'live' && (['working', 'waiting'].includes(s.doing) || s.background > 0)
@@ -317,7 +323,7 @@ function due(s) {
 }
 function row(s, of) {
   const q = due(s)
-  const b = el('button', { cls: s.state === 'live' ? 'row' : 'row rest', title: `${project(s.project)?.name ?? ''} · ${KIND[s.kind]} · ${label(s)}`, onclick: () => open(s.id), oncontextmenu: e => { e.preventDefault(); sessionMenu(s) } }, kind(s.kind), el('span', { textContent: label(s) }), of, q && el('i', { cls: q.bad ? 'due bad' : 'due', title: q.title }, icon('clock')), dot(s))
+  const b = el('button', { cls: s.state === 'live' ? 'row' : 'row rest', title: withNumber(s, `${project(s.project)?.name ?? ''} · ${KIND[s.kind]} · ${label(s)}`), onclick: () => open(s.id), oncontextmenu: e => { e.preventDefault(); sessionMenu(s) } }, kind(s.kind), el('span', { textContent: label(s) }), numberMark(s), of, q && el('i', { cls: q.bad ? 'due bad' : 'due', title: q.title }, icon('clock')), dot(s))
   b.setAttribute('aria-current', s.id === focus)
   return b
 }
@@ -325,7 +331,7 @@ function side() {
   const list = $('list'), top = list.scrollTop, open_ = new Set(S.sessions.map(s => s.conversation).filter(Boolean)), hits = found && new Set(found.map(h => h.id))
   const like = t => !words || t.toLowerCase().includes(words.toLowerCase())
   // Until the core has looked inside them, titles alone.
-  const old = (found ?? past.filter(h => like(h.title))).filter(h => !open_.has(h.id) && (words || !h.archived))
+  const exact = numberQuery(words), old = (exact ? [] : found ?? past.filter(h => like(h.title))).filter(h => !open_.has(h.id) && (words || !h.archived))
   // What is open, whatever its Project, stays in reach above them.
   const now = $('open'), down = now.scrollTop
   // What agents left there for the user to know.
@@ -337,7 +343,7 @@ function side() {
     el('button', { cls: 'row', title: `${KIND[h.kind]} · ${h.title}`, onclick: () => resume(h) }, kind(h.kind), el('span', { textContent: h.title }), el('small', { textContent: age(h.at) })),
     h.archived ? ib('restore', 'アーカイブから戻す', () => shelve(h, false)) : ib('archive', 'アーカイブ', () => shelve(h, true)), ib('more', '会話の操作', () => pastMenu(h), { cls: 'touch' }))
   list.replaceChildren(...S.projects.filter(p => !p.hidden).flatMap(p => {
-    const mine = S.sessions.filter(s => s.project === p.id && (like(label(s)) || hits?.has(s.conversation))), before = old.filter(h => h.project === p.id), late = words ? [] : before.filter(h => h.at < month), more = 'old' + p.id, all = unfolded.has(more)
+    const mine = S.sessions.filter(s => s.project === p.id && (exact ? number(s) === words : like(label(s)) || hits?.has(s.conversation))), before = old.filter(h => h.project === p.id), late = words ? [] : before.filter(h => h.at < month), more = 'old' + p.id, all = unfolded.has(more)
     if (words && !mine.length && !before.length) return []
     const shut = !words && !unfolded.has(p.id), urgent = shut && (mine.find(s => s.ask) ?? mine.find(s => state(s) === 'working') ?? mine.find(s => state(s) === 'background'))
     return [
@@ -411,7 +417,7 @@ function bar() {
   const s = by(focus)
   // Side by side, each pane carries its own title.
   const one = s && !$('panes').classList.contains('many'), d = one ? dot(s) : el('i')
-  $('title').textContent = one ? `${project(s.project)?.name ?? ''} · ${label(s)}` : ''
+  $('title').replaceChildren(...one ? [caption(s)] : [])
   d.id = 'doing'; $('doing').replaceWith(d)
   $('beside').disabled = !s
   for (const b of lasts) b.disabled = !s?.conversation
@@ -502,12 +508,12 @@ function acts(s) {
     }],
     ['x', '閉じる', () => confirm(`${label(s)} を閉じますか？`, s.kind === 'shell' ? '実行中のコマンドも終わります。' : '作業中なら止まります。会話は一覧に残ります。', '閉じる', () => api(`/s/${s.id}/close`, {})), 'danger']]
 }
-const sessionMenu = s => menu(label(s), acts(s))
+const sessionMenu = s => menu(caption(s, label(s)), acts(s))
 
 // ---- the panel, loaded when first wanted
 
 let panel
-const opened = async () => panel ??= (await import('/panel.js')).default({ $, el, icon, ib, kind, copy, api, run, KIND, project, state, phone, command, by, label, acts: (s, first) => choices(acts(s), first), live: () => S, focused: () => by(focus), show })
+const opened = async () => panel ??= (await import('/panel.js')).default({ $, el, icon, ib, kind, copy, api, run, KIND, project, state, phone, command, by, label, caption, acts: (s, first) => choices(acts(s), first), live: () => S, focused: () => by(focus), show })
 $('talk').onclick = run(async () => (await opened()).toggle())
 
 // ---- notifications
