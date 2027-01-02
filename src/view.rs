@@ -39,39 +39,99 @@ async fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
 
 #[derive(Deserialize)]
 pub struct Look {
-    dir: PathBuf,
+    project: u32,
+    dir: Option<PathBuf>,
+    read: Option<PathBuf>,
     /// A file to compare, or a commit to show. Neither gives the overview.
     file: Option<String>,
     commit: Option<String>,
     #[serde(default)]
     staged: bool,
-    #[serde(default)]
-    fresh: bool,
 }
 
-pub async fn changes(Query(q): Query<Look>) -> Response {
-    if !q.dir.is_absolute() || !q.dir.is_dir() {
-        return err(StatusCode::NOT_FOUND, "フォルダが見つかりません");
+/// Check Git's registration without reloading the list on every panel read.
+async fn registered(root: &Path, dir: &Path) -> Option<PathBuf> {
+    if !dir.is_absolute() || !dir.is_dir() {
+        return None;
+    }
+    let dir_path = std::fs::canonicalize(dir).ok()?;
+    let git_path = |p: &str| std::fs::canonicalize(p.trim_end_matches(['\r', '\n'])).ok();
+    let common = git_path(&git(root, &["rev-parse", "--path-format=absolute", "--git-common-dir"]).await.ok()?)?;
+    let info = git(dir, &["rev-parse", "--path-format=absolute", "--git-common-dir", "--absolute-git-dir", "--show-toplevel"]).await.ok()?;
+    let mut paths = info.lines();
+    let selected_common = git_path(paths.next()?)?;
+    let admin = git_path(paths.next()?)?;
+    if selected_common != common || git_path(paths.next()?)? != dir_path {
+        return None;
+    }
+    if admin == common {
+        if common == dir_path.join(".git") {
+            return Some(dir_path);
+        }
+        // A Project using a separate Git directory still knows its own root.
+        let top = git(root, &["rev-parse", "--show-toplevel"]).await.ok()?;
+        return (git_path(&top)? == dir_path).then_some(dir_path);
+    }
+    if admin.parent() != Some(common.join("worktrees").as_path()) {
+        return None;
+    }
+    let backlink = std::fs::read_to_string(admin.join("gitdir")).ok()?;
+    let link = Path::new(backlink.trim_end_matches(['\r', '\n']));
+    let link = if link.is_absolute() { link.to_path_buf() } else { admin.join(link) };
+    (std::fs::canonicalize(link).ok()? == dir_path.join(".git")).then_some(dir_path)
+}
+
+pub async fn changes(Ax(app): S, Query(q): Query<Look>) -> Response {
+    let root = app.projects.lock().unwrap().iter().find(|p| p.id == q.project).map(|p| p.root.clone());
+    let Some(root) = root else { return err(StatusCode::NOT_FOUND, "Projectが見つかりません") };
+    let Some(dir) = q.dir else {
+        return git_response(git(&root, &["worktree", "list", "--porcelain", "-z"]).await.map(|s| {
+            let trees: Vec<_> = s.split_terminator("\0\0").filter_map(|record| {
+                let mut fields = record.split('\0');
+                let path = fields.next()?.strip_prefix("worktree ")?;
+                let branch = fields.find_map(|field| field.strip_prefix("branch refs/heads/"));
+                let available = Path::new(path).is_dir()
+                    && !record.split('\0').any(|f| f == "bare" || f.starts_with("prunable"));
+                Some(json!({"path": path, "branch": branch, "available": available}))
+            }).collect();
+            json!(trees)
+        }));
+    };
+    let Some(worktree) = registered(&root, &dir).await else {
+        return err(StatusCode::NOT_FOUND, "登録されたWorktreeが見つかりません");
+    };
+    if let Some(relative) = q.read {
+        let safe = |p: &Path| p.components().all(|c| matches!(c, std::path::Component::Normal(n) if !n.to_string_lossy().eq_ignore_ascii_case(".git")));
+        if relative.as_os_str().is_empty() || !safe(&relative) {
+            return err(StatusCode::NOT_FOUND, "ファイルが見つかりません");
+        }
+        let Ok(path) = std::fs::canonicalize(worktree.join(relative)) else {
+            return err(StatusCode::NOT_FOUND, "ファイルが見つかりません");
+        };
+        if !path.strip_prefix(&worktree).is_ok_and(safe) || path == worktree {
+            return err(StatusCode::NOT_FOUND, "ファイルが見つかりません");
+        }
+        return read_file(path).await;
     }
     const PLAIN: [&str; 2] = ["--no-ext-diff", "--no-textconv"];
     let r = if let Some(c) = &q.commit {
         if !(4..=64).contains(&c.len()) || !c.bytes().all(|b| b.is_ascii_hexdigit()) {
             return err(StatusCode::BAD_REQUEST, "commit");
         }
-        git(&q.dir, &["show", "--stat", "-p", PLAIN[0], PLAIN[1], c]).await.map(Value::from)
+        git(&dir, &["show", "--stat", "-p", PLAIN[0], PLAIN[1], c]).await.map(Value::from)
     } else if let Some(f) = &q.file {
         // Paths come from `status`, which counts from the top of the repository.
         let f = format!(":(top,literal){f}");
-        match (q.fresh, q.staged) {
-            (true, _) => git(&q.dir, &["ls-files", "--others", "--exclude-standard", "--full-name", "--", &f]).await.map(Value::from),
-            (_, true) => git(&q.dir, &["diff", "--cached", PLAIN[0], PLAIN[1], "--", &f]).await.map(Value::from),
-            _ => git(&q.dir, &["diff", PLAIN[0], PLAIN[1], "--", &f]).await.map(Value::from),
+        let mut args = vec!["diff", PLAIN[0], PLAIN[1]];
+        if q.staged {
+            args.push("--cached");
         }
+        args.extend(["--", &f]);
+        git(&dir, &args).await.map(Value::from)
     } else {
-        let (top, status, log) = tokio::join!(
-            git(&q.dir, &["rev-parse", "--show-toplevel"]),
-            git(&q.dir, &["status", "--porcelain=v1", "--branch", "-z", "--untracked-files=normal"]),
-            git(&q.dir, &["log", "-30", "--format=%h%x1f%s%x1f%ct%x1f%D"])
+        let (status, log) = tokio::join!(
+            git(&dir, &["status", "--porcelain=v1", "--branch", "-z", "--untracked-files=normal"]),
+            git(&dir, &["log", "-30", "--format=%h%x1f%s%x1f%ct%x1f%D"])
         );
         status.map(|s| {
             let mut parts = s.split('\0').filter(|p| !p.is_empty());
@@ -86,9 +146,13 @@ pub async fn changes(Query(q): Query<Look>) -> Response {
                 files.push(json!({"how": how, "name": name}));
             }
             let commits: Vec<_> = log.unwrap_or_default().lines().map(|l| l.split('\x1f').map(str::to_string).collect::<Vec<_>>()).collect();
-            json!({"top": top.unwrap_or_default().trim(), "branch": branch, "files": files, "commits": commits})
+            json!({"branch": branch, "files": files, "commits": commits})
         })
     };
+    git_response(r)
+}
+
+fn git_response(r: Result<Value, String>) -> Response {
     match r {
         Ok(v) => Json(v).into_response(),
         Err(m) if m.contains("not a git repository") => err(StatusCode::NOT_FOUND, "Gitリポジトリではありません"),
@@ -103,8 +167,11 @@ pub struct At {
 
 /// A folder's entries, a picture, or the text of a file.
 pub async fn file(Query(q): Query<At>) -> Response {
+    read_file(q.path).await
+}
+
+async fn read_file(p: PathBuf) -> Response {
     let read = move || -> Result<Response, String> {
-        let p = q.path;
         let m = p.metadata().map_err(|_| "見つかりません")?;
         if m.is_dir() {
             let mut v: Vec<_> = std::fs::read_dir(&p).map_err(|e| e.to_string())?.flatten().map(|e| (!e.path().is_dir(), e.file_name().to_string_lossy().into_owned())).filter(|(_, n)| n != ".git").collect();
