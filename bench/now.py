@@ -48,7 +48,7 @@ async def main():
 
     claude = lambda what, text="": [x for x in log("claude.jsonl", what) if text in x.get("text", "")]
     codex = lambda what, text="": [x for x in log("log.jsonl", what) if text in x.get("text", "")]
-    p = subprocess.Popen([ROOT / "target/release/utatane.exe", "--tray", "0", "--port", str(PORT), "--data", str(tmp / "data")], stdout=subprocess.PIPE, text=True, env=env)
+    p = subprocess.Popen([ROOT / "target/release/utatane.exe", "--tray", "0", "--port", str(PORT), "--low-mb", "0", "--data", str(tmp / "data")], stdout=subprocess.PIPE, text=True, env=env)
     try:
         link = p.stdout.readline().strip()
         async with aiohttp.ClientSession(BASE, cookie_jar=aiohttp.CookieJar(unsafe=True), headers={"Origin": BASE}) as h:
