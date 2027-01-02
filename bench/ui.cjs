@@ -258,10 +258,9 @@ for (const key of Object.keys(env)) if (key.toUpperCase() === "CODEX_HOME" || ke
     const picker = g.locator('.worktrees select')
     check('a missing worktree is disabled', await picker.locator('option:has-text("missing tree")').isDisabled())
     const chosen = await picker.inputValue(), side = await picker.locator('option:has-text("side tree")').getAttribute('value')
-    const badReads = await g.evaluate(async ([url, foreign, side, missing]) => {
-      const status = args => fetch(url + '&' + new URLSearchParams(args)).then(r => r.status)
-      return Promise.all([status({ dir: foreign }), status({ dir: missing }), status({ dir: side, read: '../beta' })])
-    }, [gitLists[0].pathname + gitLists[0].search, roots[1], side, missing])
+    // Expected HTTP errors should not reach the browser console watched below.
+    const status = args => ctx.request.get(gitLists[0].href + '&' + new URLSearchParams(args)).then(r => r.status())
+    const badReads = await Promise.all([status({ dir: roots[1] }), status({ dir: missing }), status({ dir: side, read: '../beta' })])
     check('Git API rejects unrelated directories, missing worktrees and traversal', badReads.every(code => code === 404), badReads.join())
     await picker.selectOption(side); await g.waitForSelector('#panel b:text-is("side")')
     check('Git shows the selected worktree changes', await g.locator('#panel .row:has-text("page.html")').count() === 0)
